@@ -23,6 +23,15 @@ def startup_event():
 class LoginRequest(BaseModel):
     usuario: str
     password: str
+    token: Optional[str] = None
+
+class Setup2FARequest(BaseModel):
+    usuario: str
+    password: Optional[str] = None
+
+class Verify2FARequest(BaseModel):
+    usuario: str
+    token: str
 
 class LoteCreateRequest(BaseModel):
     id_caso: str
@@ -43,15 +52,103 @@ class EventoCreateRequest(BaseModel):
 
 @app.post("/api/erp/auth/login")
 def login(req: LoginRequest):
-    exito, rol = database_erp.verificar_login(req.usuario, req.password)
+    exito, rol, mensaje = database_erp.verificar_login(req.usuario, req.password, req.token)
     if exito:
         return {"success": True, "usuario": req.usuario, "rol": rol}
-    raise HTTPException(status_code=401, detail="Usuario o contraseña incorrectos")
+    raise HTTPException(status_code=401, detail=mensaje)
 
+@app.post("/api/erp/auth/2fa/setup")
+def setup_2fa(req: Setup2FARequest):
+    if req.password:
+        with database_erp.engine.connect() as conn:
+            user = conn.execute(database_erp.text("SELECT password_hash FROM usuarios WHERE usuario = :u"), {"u": req.usuario}).fetchone()
+            if not user or not database_erp.bcrypt.checkpw(req.password.encode('utf-8'), user[0].encode('utf-8')):
+                raise HTTPException(status_code=401, detail="Contraseña incorrecta para configurar 2FA.")
+    setup_data = database_erp.generar_setup_2fa(req.usuario, issuer="VALERS ERP")
+    if not setup_data:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    return {"success": True, **setup_data}
+
+@app.post("/api/erp/auth/2fa/verify")
+def verify_2fa_token(req: Verify2FARequest):
+    valid = database_erp.verificar_token_2fa(req.usuario, req.token)
+    return {"success": True, "valid": valid, "message": "Código válido" if valid else "Código inválido o expirado"}
+
+
+class ProductoProveedorItem(BaseModel):
+    id_material: int
+    cantidad: float
+    precio: float
+    fecha: Optional[str] = None
+    codigo_lote: Optional[str] = None
+    prioridad: Optional[str] = "Normal"
+
+class ProveedorCreateRequest(BaseModel):
+    nombre: str
+    contacto: Optional[str] = None
+    telefono: Optional[str] = None
+    direccion: Optional[str] = None
+    productos: Optional[List[ProductoProveedorItem]] = None
+    id_material: Optional[int] = None
+    cantidad: Optional[float] = None
+    precio: Optional[float] = None
+    fecha: Optional[str] = None
+    codigo_lote: Optional[str] = None
+    prioridad: Optional[str] = "Normal"
 
 @app.get("/api/erp/catalogos")
 def get_catalogos():
     return database_erp.obtener_catalogos()
+
+@app.get("/api/erp/proveedores")
+def get_proveedores():
+    return database_erp.obtener_proveedores_detallados()
+
+@app.post("/api/erp/proveedores")
+def create_proveedor(req: ProveedorCreateRequest):
+    if not req.nombre or not req.nombre.strip():
+        raise HTTPException(status_code=400, detail="El nombre del proveedor es obligatorio.")
+    
+    prods = []
+    if req.productos:
+        for p in req.productos:
+            prods.append(p.model_dump() if hasattr(p, 'model_dump') else p.dict())
+
+    elif req.id_material and req.cantidad and req.cantidad > 0:
+        prods.append({
+            "id_material": req.id_material,
+            "cantidad": req.cantidad,
+            "precio": req.precio or 0.0,
+            "fecha": req.fecha,
+            "codigo_lote": req.codigo_lote,
+            "prioridad": req.prioridad or "Normal"
+        })
+
+    exito, data = database_erp.crear_proveedor(
+        nombre=req.nombre,
+        contacto=req.contacto,
+        telefono=req.telefono,
+        direccion=req.direccion,
+        productos=prods if prods else None
+    )
+    if not exito:
+        raise HTTPException(status_code=400, detail=data)
+    
+    msg = f"Proveedor '{req.nombre}' registrado con éxito."
+    if isinstance(data, dict) and data.get("lotes_creados"):
+        msg += f" Se registraron {len(data['lotes_creados'])} lote(s) inicial(es) de productos."
+    return {"success": True, "proveedor": data, "message": msg}
+
+@app.get("/api/erp/proveedores/{id_proveedor}")
+def get_proveedor_detail(id_proveedor: int):
+    data = database_erp.obtener_proveedor_detalle(id_proveedor)
+    if not data:
+        raise HTTPException(status_code=404, detail="Proveedor no encontrado.")
+    return data
+
+@app.get("/api/erp/materiales-proveedores")
+def get_materiales_proveedores():
+    return database_erp.obtener_materiales_con_proveedores()
 
 
 @app.post("/api/erp/lotes")

@@ -31,6 +31,15 @@ def startup_event():
 class LoginRequest(BaseModel):
     usuario: str
     password: str
+    token: Optional[str] = None
+
+class Setup2FARequest(BaseModel):
+    usuario: str
+    password: Optional[str] = None
+
+class Verify2FARequest(BaseModel):
+    usuario: str
+    token: str
 
 class ChangePasswordRequest(BaseModel):
     usuario: str
@@ -72,10 +81,27 @@ class ExportRequest(BaseModel):
 
 @app.post("/api/auth/login")
 def login(req: LoginRequest):
-    exito, rol = database_api.verificar_login(req.usuario, req.password)
+    exito, rol, mensaje = database_api.verificar_login(req.usuario, req.password, req.token)
     if exito:
         return {"success": True, "usuario": req.usuario, "rol": rol}
-    raise HTTPException(status_code=401, detail="Usuario o contraseña incorrectos")
+    raise HTTPException(status_code=401, detail=mensaje)
+
+@app.post("/api/auth/2fa/setup")
+def setup_2fa(req: Setup2FARequest):
+    if req.password:
+        with database_api.engine.connect() as conn:
+            user = conn.execute(database_api.text("SELECT password_hash FROM usuarios WHERE usuario = :u"), {"u": req.usuario}).fetchone()
+            if not user or not database_api.bcrypt.checkpw(req.password.encode('utf-8'), user[0].encode('utf-8')):
+                raise HTTPException(status_code=401, detail="Contraseña incorrecta para configurar 2FA.")
+    setup_data = database_api.generar_setup_2fa(req.usuario, issuer="VALERS PM")
+    if not setup_data:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    return {"success": True, **setup_data}
+
+@app.post("/api/auth/2fa/verify")
+def verify_2fa_token(req: Verify2FARequest):
+    valid = database_api.verificar_token_2fa(req.usuario, req.token)
+    return {"success": True, "valid": valid, "message": "Código válido" if valid else "Código inválido o expirado"}
 
 @app.post("/api/auth/change-password")
 def change_password(req: ChangePasswordRequest):
@@ -92,8 +118,23 @@ def get_users():
 def create_user(req: CreateUserRequest):
     if not req.usuario or not req.password or not req.rol:
         raise HTTPException(status_code=400, detail="Faltan datos obligatorios")
-    database_api.crear_usuario(req.usuario, req.password, req.rol)
-    return {"success": True, "message": f"Usuario '{req.usuario}' registrado."}
+    totp_secret = database_api.crear_usuario(req.usuario, req.password, req.rol)
+    setup_data = database_api.generar_setup_2fa(req.usuario, issuer="VALERS PM")
+    return {"success": True, "message": f"Usuario '{req.usuario}' registrado.", "setup_2fa": setup_data}
+
+@app.get("/api/users/{usuario}/2fa")
+def get_user_2fa(usuario: str):
+    setup_data = database_api.generar_setup_2fa(usuario, issuer="VALERS PM")
+    if not setup_data:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    return {"success": True, **setup_data}
+
+@app.post("/api/users/{usuario}/2fa/reset")
+def reset_user_2fa(usuario: str):
+    setup_data = database_api.regenerar_secret_2fa(usuario, issuer="VALERS PM")
+    if not setup_data:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    return {"success": True, **setup_data}
 
 @app.delete("/api/users/{usuario}")
 def delete_user(usuario: str):
@@ -143,6 +184,11 @@ async def upload_analysis(file: UploadFile = File(...)):
 @app.get("/api/analysis/history")
 def get_history():
     return database_api.obtener_lista_analisis()
+
+@app.get("/api/analytics/monthly-comparison")
+def get_monthly_comparison(id_ejecucion: Optional[str] = None):
+    res = database_api.obtener_comparativa_mensual(id_ejecucion)
+    return {"success": True, **res}
 
 @app.post("/api/analysis/query/{id_ejecucion}")
 def query_analysis(id_ejecucion: str, filters: FilterRequest):
@@ -289,7 +335,7 @@ def query_analysis(id_ejecucion: str, filters: FilterRequest):
     for _, r in vars_filtradas.iterrows():
         lista_vars_filtradas.append({
             "id": r['Variante_ID'],
-            "actividades": " ➡️ ".join(r['Actividades']),
+            "actividades": " -> ".join(r['Actividades']),
             "casos": int(r['Cantidad']),
             "cobertura": round(float(r['Porcentaje']), 2)
         })
@@ -338,6 +384,7 @@ def query_analysis(id_ejecucion: str, filters: FilterRequest):
         s_emp.index = s_emp.index.astype(str)
         emp_counts_dict = s_emp[s_emp > 0].head(10).to_dict()
         
+    time_counts_dict = {}
     picos_trabajo_str = ""
     if col_tiempo in df_vista.columns:
         df_fechas = df_vista.copy()
@@ -350,6 +397,7 @@ def query_analysis(id_ejecucion: str, filters: FilterRequest):
             dia_pico = df_tiempos_group.idxmax().strftime("%Y-%m-%d")
             max_eventos = df_tiempos_group.max()
             picos_trabajo_str = f"- Período analizado: {df_fechas['Solo_Fecha'].min().strftime('%Y-%m-%d')} a {df_fechas['Solo_Fecha'].max().strftime('%Y-%m-%d')} ({total_dias} días)\n- Promedio de eventos por día: {avg_eventos}\n- Día con mayor volumen de trabajo: {dia_pico} ({max_eventos} eventos)"
+            time_counts_dict = {str(k): int(v) for k, v in df_tiempos_group.items()}
 
     interpretaciones = report_generator.generar_interpretaciones_negocio(
         df_filtrado=df_filtrado,
@@ -390,6 +438,7 @@ def query_analysis(id_ejecucion: str, filters: FilterRequest):
         "contexto_negocio": contexto_negocio,
         "act_counts": act_counts_dict,
         "emp_counts": emp_counts_dict,
+        "time_counts": time_counts_dict,
         "picos_trabajo": picos_trabajo_str,
         "interpretaciones": interpretaciones
     }

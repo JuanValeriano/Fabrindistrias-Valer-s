@@ -376,7 +376,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
     story = []
     
     header_data = [
-        [Paragraph("📊 INFORME DE MINERÍA DE PROCESOS (VALERS)", style_title)],
+        [Paragraph("INFORME DE MINERÍA DE PROCESOS (VALERS)", style_title)],
         [Paragraph("Reporte Ejecutivo de Auditoría y Tiempos de Ciclo", style_subtitle)]
     ]
     header_table = Table(header_data, colWidths=[540])
@@ -417,9 +417,9 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
     costo_fmt = f"S/. {kpis.get('costo_total', 0.0):,.2f}"
     kpi_data = [
         [
-            Paragraph("<b>📦 TOTAL LOTES</b><br/><font size=14 color='#1e3a8a'><b>" + str(kpis.get('total_lotes')) + "</b></font>", style_normal),
-            Paragraph("<b>🔄 TOTAL EVENTOS</b><br/><font size=14 color='#1e3a8a'><b>" + str(kpis.get('total_eventos')) + "</b></font>", style_normal),
-            Paragraph("<b>💰 COSTO TOTAL</b><br/><font size=14 color='#1e3a8a'><b>" + costo_fmt + "</b></font>", style_normal)
+            Paragraph("<b>TOTAL LOTES</b><br/><font size=14 color='#1e3a8a'><b>" + str(kpis.get('total_lotes')) + "</b></font>", style_normal),
+            Paragraph("<b>TOTAL EVENTOS</b><br/><font size=14 color='#1e3a8a'><b>" + str(kpis.get('total_eventos')) + "</b></font>", style_normal),
+            Paragraph("<b>COSTO TOTAL</b><br/><font size=14 color='#1e3a8a'><b>" + costo_fmt + "</b></font>", style_normal)
         ]
     ]
     kpi_table = Table(kpi_data, colWidths=[180, 180, 180])
@@ -438,11 +438,11 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
     if alert.get('num_retrasados', 0) > 0:
         alert_bg = colors.HexColor('#fef2f2')
         alert_border = colors.HexColor('#fca5a5')
-        alert_txt = f"<b>🚨 ALERTA DE SLA:</b> Se detectaron <b>{alert.get('num_retrasados')} lotes retrasados</b> (superan la meta de {alert.get('meta_horas')} hrs). El <b>{alert.get('porcentaje_critico')}%</b> de los procesos excede el umbral, con una demora promedio de <b>{alert.get('promedio_retraso')} horas</b>."
+        alert_txt = f"<b>ALERTA DE SLA:</b> Se detectaron <b>{alert.get('num_retrasados')} lotes retrasados</b> (superan la meta de {alert.get('meta_horas')} hrs). El <b>{alert.get('porcentaje_critico')}%</b> de los procesos excede el umbral, con una demora promedio de <b>{alert.get('promedio_retraso')} horas</b>."
     else:
         alert_bg = colors.HexColor('#f0fdf4')
         alert_border = colors.HexColor('#86efac')
-        alert_txt = f"<b>✅ SLA CUMPLIDO:</b> Todos los lotes procesados cumplen con el umbral establecido de <b>{alert.get('meta_horas')} horas</b>. No se detectan cuellos de botella críticos."
+        alert_txt = f"<b>SLA CUMPLIDO:</b> Todos los lotes procesados cumplen con el umbral establecido de <b>{alert.get('meta_horas')} horas</b>. No se detectan cuellos de botella críticos."
         
     alert_table = Table([[Paragraph(alert_txt, style_normal)]], colWidths=[540])
     alert_table.setStyle(TableStyle([
@@ -458,7 +458,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
     
     if insights_text:
         insights_html = clean_markdown_for_pdf(insights_text)
-        story.append(Paragraph("🤖 Análisis con Inteligencia Artificial (Gemini)", style_h1))
+        story.append(Paragraph("Análisis con Inteligencia Artificial (Gemini)", style_h1))
         
         insights_box = Table([[Paragraph(insights_html, style_normal)]], colWidths=[540])
         insights_box.setStyle(TableStyle([
@@ -473,7 +473,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
         story.append(Spacer(1, 8))
         
     if ruta_grafo_frec and os.path.exists(ruta_grafo_frec):
-        story.append(Paragraph("🗺️ Mapa de Procesos - Frecuencia (Grafo DFG)", style_h1))
+        story.append(Paragraph("Mapa de Procesos - Frecuencia (Grafo DFG)", style_h1))
         try:
             with PILImage.open(ruta_grafo_frec) as img:
                 w, h = img.size
@@ -520,7 +520,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
         story.append(Spacer(1, 8))
             
     if 'actividades' in chart_paths:
-        story.append(Paragraph("📊 Distribución y Carga Operativa - Frecuencia de Actividades", style_h1))
+        story.append(Paragraph("Distribución y Carga Operativa - Frecuencia de Actividades", style_h1))
         act_img = Image(chart_paths['actividades'], width=440, height=176)
         story.append(act_img)
         if interpretaciones and 'frecuencia_actividades' in interpretaciones:
@@ -529,7 +529,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
         story.append(Spacer(1, 8))
         
     if 'empleados' in chart_paths:
-        story.append(Paragraph("📊 Distribución y Carga Operativa - Carga de Trabajo por Empleado", style_h1))
+        story.append(Paragraph("Distribución y Carga Operativa - Carga de Trabajo por Empleado", style_h1))
         emp_img = Image(chart_paths['empleados'], width=440, height=176)
         story.append(emp_img)
         if interpretaciones and 'carga_empleados' in interpretaciones:
@@ -538,7 +538,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
         story.append(Spacer(1, 8))
  
     if 'timeline' in chart_paths:
-        story.append(Paragraph("📈 Evolución Temporal del Volumen de Trabajo", style_h1))
+        story.append(Paragraph("Evolución Temporal del Volumen de Trabajo", style_h1))
         time_img = Image(chart_paths['timeline'], width=460, height=145)
         story.append(time_img)
         if interpretaciones and 'evolucion_temporal' in interpretaciones:
@@ -582,13 +582,13 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
         story.append(Spacer(1, 8))
         
     if 'sla_histogram' in chart_paths:
-        story.append(Paragraph("📊 Histograma de Distribución de Duraciones", style_h1))
+        story.append(Paragraph("Histograma de Distribución de Duraciones", style_h1))
         sla_hist_img = Image(chart_paths['sla_histogram'], width=440, height=165)
         story.append(sla_hist_img)
         story.append(Spacer(1, 8))
 
     if lista_variantes:
-        story.append(Paragraph("🔄 Principales Variantes de Flujo Detectadas", style_h1))
+        story.append(Paragraph("Principales Variantes de Flujo Detectadas", style_h1))
         var_rows = [
             [
                 Paragraph("<b>Var</b>", style_normal_bold),
@@ -601,7 +601,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
         for v in lista_variantes[:5]:
             act_text = v.get('actividades')
             if isinstance(act_text, list):
-                act_text = " ➔ ".join(act_text)
+                act_text = " -> ".join(act_text)
             var_rows.append([
                 Paragraph(f"<b>{v.get('id')}</b>", style_normal),
                 Paragraph(str(v.get('cantidad') or v.get('casos')), style_normal),
@@ -627,7 +627,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
         story.append(Spacer(1, 8))
 
     if matriz_traspaso and matriz_traspaso.get('values'):
-        story.append(Paragraph("🤝 Matriz de Traspaso (SNA)", style_h1))
+        story.append(Paragraph("Matriz de Traspaso (SNA)", style_h1))
         
         idx = matriz_traspaso.get('index', [])
         cols = matriz_traspaso.get('columns', [])
@@ -678,7 +678,7 @@ def generar_reporte_pdf(metadata, kpis, alert, insights_text, ruta_grafo_frec, r
 
     if slowest_cases:
         story.append(KeepTogether([
-            Paragraph("🚨 Detalle de Lotes Críticos (Mayor Duración)", style_h1),
+            Paragraph("Detalle de Lotes Críticos (Mayor Duración)", style_h1),
             Spacer(1, 4)
         ]))
         
@@ -790,7 +790,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
     
     p = cell.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = p.add_run("📊 INFORME DE MINERÍA DE PROCESOS (VALERS)")
+    run = p.add_run("INFORME DE MINERÍA DE PROCESOS (VALERS)")
     run.font.bold = True
     run.font.size = Pt(16)
     run.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
@@ -847,9 +847,9 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
         
     costo_fmt = f"S/. {kpis.get('costo_total', 0.0):,.2f}"
     kpis_list = [
-        ("📦 TOTAL LOTES", str(kpis.get('total_lotes'))),
-        ("🔄 TOTAL EVENTOS", str(kpis.get('total_eventos'))),
-        ("💰 COSTO TOTAL", costo_fmt)
+        ("TOTAL LOTES", str(kpis.get('total_lotes'))),
+        ("TOTAL EVENTOS", str(kpis.get('total_eventos'))),
+        ("COSTO TOTAL", costo_fmt)
     ]
     
     for i, (label, val) in enumerate(kpis_list):
@@ -879,10 +879,10 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
     
     if alert.get('num_retrasados', 0) > 0:
         set_cell_background(cell_a, "FEF2F2")
-        alert_txt = f"🚨 ALERTA DE SLA: Se detectaron {alert.get('num_retrasados')} lotes retrasados (superan la meta de {alert.get('meta_horas')} hrs). El {alert.get('porcentaje_critico')}% de los procesos excede el umbral, con una demora promedio de {alert.get('promedio_retraso')} horas."
+        alert_txt = f"ALERTA DE SLA: Se detectaron {alert.get('num_retrasados')} lotes retrasados (superan la meta de {alert.get('meta_horas')} hrs). El {alert.get('porcentaje_critico')}% de los procesos excede el umbral, con una demora promedio de {alert.get('promedio_retraso')} horas."
     else:
         set_cell_background(cell_a, "F0FDF4")
-        alert_txt = f"✅ SLA CUMPLIDO: Todos los lotes procesados cumplen con el umbral establecido de {alert.get('meta_horas')} horas. No se detectan cuellos de botella críticos."
+        alert_txt = f"SLA CUMPLIDO: Todos los lotes procesados cumplen con el umbral establecido de {alert.get('meta_horas')} horas. No se detectan cuellos de botella críticos."
         
     set_cell_margins(cell_a, top=100, bottom=100, left=150, right=150)
     p_a = cell_a.paragraphs[0]
@@ -898,7 +898,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
     
     if insights_text:
         h = doc.add_paragraph()
-        run_h = h.add_run("🤖 Análisis con Inteligencia Artificial (Gemini)")
+        run_h = h.add_run("Análisis con Inteligencia Artificial (Gemini)")
         run_h.font.size = Pt(13)
         run_h.font.bold = True
         run_h.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -927,7 +927,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
                 
     if ruta_grafo_frec and os.path.exists(ruta_grafo_frec):
         h_g = doc.add_paragraph()
-        run_hg = h_g.add_run("🗺️ Mapa de Procesos - Frecuencia (Grafo DFG)")
+        run_hg = h_g.add_run("Mapa de Procesos - Frecuencia (Grafo DFG)")
         run_hg.font.size = Pt(13)
         run_hg.font.bold = True
         run_hg.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -970,7 +970,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
             
     if 'actividades' in chart_paths:
         h_dist1 = doc.add_paragraph()
-        run_hdist1 = h_dist1.add_run("📊 Distribución Operativa - Frecuencia de Actividades")
+        run_hdist1 = h_dist1.add_run("Distribución Operativa - Frecuencia de Actividades")
         run_hdist1.font.size = Pt(13)
         run_hdist1.font.bold = True
         run_hdist1.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -984,7 +984,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
             
     if 'empleados' in chart_paths:
         h_dist2 = doc.add_paragraph()
-        run_hdist2 = h_dist2.add_run("📊 Distribución Operativa - Carga de Trabajo por Empleado")
+        run_hdist2 = h_dist2.add_run("Distribución Operativa - Carga de Trabajo por Empleado")
         run_hdist2.font.size = Pt(13)
         run_hdist2.font.bold = True
         run_hdist2.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -1001,7 +1001,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
         set_section_landscape(sec_timeline)
         
         h_t = doc.add_paragraph()
-        run_ht = h_t.add_run("📈 Evolución Temporal del Volumen de Trabajo")
+        run_ht = h_t.add_run("Evolución Temporal del Volumen de Trabajo")
         run_ht.font.size = Pt(13)
         run_ht.font.bold = True
         run_ht.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -1068,7 +1068,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
         
     if 'sla_histogram' in chart_paths:
         h_sh = doc.add_paragraph()
-        run_hsh = h_sh.add_run("📊 Histograma de Distribución de Duraciones")
+        run_hsh = h_sh.add_run("Histograma de Distribución de Duraciones")
         run_hsh.font.size = Pt(11)
         run_hsh.font.bold = True
         run_hsh.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -1082,7 +1082,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
         set_section_landscape(sec_variants)
         
         h_v = doc.add_paragraph()
-        run_hv = h_v.add_run("🔄 Principales Variantes de Flujo Detectadas")
+        run_hv = h_v.add_run("Principales Variantes de Flujo Detectadas")
         run_hv.font.size = Pt(13)
         run_hv.font.bold = True
         run_hv.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -1107,7 +1107,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
             row = table_vars.add_row()
             act_text = v.get('actividades')
             if isinstance(act_text, list):
-                act_text = " ➔ ".join(act_text)
+                act_text = " -> ".join(act_text)
                 
             vals_v = [
                 v.get('id'),
@@ -1136,7 +1136,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
     if matriz_traspaso and matriz_traspaso.get('values'):
         doc.add_paragraph()
         h_h = doc.add_paragraph()
-        run_hh = h_h.add_run("🤝 Matriz de Traspaso (SNA)")
+        run_hh = h_h.add_run("Matriz de Traspaso (SNA)")
         run_hh.font.size = Pt(13)
         run_hh.font.bold = True
         run_hh.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
@@ -1206,7 +1206,7 @@ def generar_reporte_docx(metadata, kpis, alert, insights_text, ruta_grafo_frec, 
     if slowest_cases:
         doc.add_paragraph()
         h_sc = doc.add_paragraph()
-        run_hsc = h_sc.add_run("🚨 Detalle de Lotes Críticos (Mayor Duración)")
+        run_hsc = h_sc.add_run("Detalle de Lotes Críticos (Mayor Duración)")
         run_hsc.font.size = Pt(13)
         run_hsc.font.bold = True
         run_hsc.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)

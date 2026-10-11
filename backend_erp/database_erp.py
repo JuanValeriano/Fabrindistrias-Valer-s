@@ -1,8 +1,12 @@
 import os
+import io
+import base64
 import pandas as pd
 from datetime import datetime
 from sqlalchemy import create_engine, text
 import bcrypt
+import pyotp
+import qrcode
 
 env_path = ".env" if os.path.exists(".env") else "../.env"
 if os.path.exists(env_path):
@@ -16,7 +20,12 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 if not DATABASE_URL:
     DATABASE_URL = "postgresql://postgres:963852741.@localhost:5432/VALERS"
 
-engine = create_engine(DATABASE_URL, echo=False)
+engine = create_engine(
+    DATABASE_URL,
+    echo=False,
+    pool_pre_ping=True,
+    pool_recycle=300
+)
 
 def inicializar_y_sembrar_catalogos():
     """
@@ -29,15 +38,31 @@ def inicializar_y_sembrar_catalogos():
             CREATE TABLE IF NOT EXISTS usuarios (
                 usuario VARCHAR(50) PRIMARY KEY,
                 password_hash TEXT NOT NULL,
-                rol VARCHAR(20) NOT NULL
+                rol VARCHAR(20) NOT NULL,
+                totp_secret VARCHAR(64)
             );
         """))
+        conn.execute(text("""
+            ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS totp_secret VARCHAR(64);
+        """))
+        conn.commit()
+
+        res = conn.execute(text("SELECT usuario FROM usuarios WHERE totp_secret IS NULL OR totp_secret = ''")).fetchall()
+        for r in res:
+            conn.execute(text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"), {"s": pyotp.random_base32(), "u": r[0]})
+        conn.commit()
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS proveedores (
                 id_proveedor SERIAL PRIMARY KEY,
                 nombre VARCHAR(100) UNIQUE NOT NULL
             );
         """))
+        conn.execute(text("""
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS contacto VARCHAR(100);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS telefono VARCHAR(50);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS direccion VARCHAR(150);
+        """))
+        conn.commit()
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS materiales (
                 id_material SERIAL PRIMARY KEY,
@@ -113,14 +138,82 @@ def inicializar_y_sembrar_catalogos():
 
         conn.commit()
 
-def verificar_login(nombre_usuario, password_intento):
+def verificar_login(nombre_usuario, password_intento, token_intento=None):
     with engine.connect() as conn:
-        result = conn.execute(text("SELECT password_hash, rol FROM usuarios WHERE usuario = :u"), {"u": nombre_usuario}).fetchone()
-        if result:
-            hash_guardado = result[0].encode('utf-8')
-            if bcrypt.checkpw(password_intento.encode('utf-8'), hash_guardado):
-                return True, result[1]
-    return False, None
+        result = conn.execute(
+            text("SELECT password_hash, rol, totp_secret FROM usuarios WHERE usuario = :u"),
+            {"u": nombre_usuario}
+        ).fetchone()
+        if not result:
+            return False, None, "Usuario o contraseña incorrectos"
+            
+        hash_guardado = result[0].encode('utf-8')
+        if not bcrypt.checkpw(password_intento.encode('utf-8'), hash_guardado):
+            return False, None, "Usuario o contraseña incorrectos"
+            
+        rol = result[1]
+        totp_secret = result[2]
+        
+        if not totp_secret:
+            totp_secret = pyotp.random_base32()
+            conn.execute(
+                text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"),
+                {"s": totp_secret, "u": nombre_usuario}
+            )
+            conn.commit()
+            
+        if not token_intento or not str(token_intento).strip():
+            return False, None, "Código de Google Authenticator requerido"
+            
+        totp = pyotp.TOTP(totp_secret)
+        if not totp.verify(str(token_intento).strip(), valid_window=1):
+            return False, None, "Código de Google Authenticator inválido o expirado"
+            
+        return True, rol, "Autenticación exitosa"
+
+def generar_setup_2fa(nombre_usuario, issuer="VALERS ERP"):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT totp_secret FROM usuarios WHERE usuario = :u"),
+            {"u": nombre_usuario}
+        ).fetchone()
+        if not result:
+            return None
+        secret = result[0]
+        if not secret:
+            secret = pyotp.random_base32()
+            conn.execute(
+                text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"),
+                {"s": secret, "u": nombre_usuario}
+            )
+            conn.commit()
+            
+    totp = pyotp.TOTP(secret)
+    uri = totp.provisioning_uri(name=nombre_usuario, issuer_name=issuer)
+    
+    img = qrcode.make(uri)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    qr_base64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    
+    return {
+        "usuario": nombre_usuario,
+        "secret": secret,
+        "qr_code": f"data:image/png;base64,{qr_base64}",
+        "otpauth_url": uri
+    }
+
+def verificar_token_2fa(nombre_usuario, token_intento):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT totp_secret FROM usuarios WHERE usuario = :u"),
+            {"u": nombre_usuario}
+        ).fetchone()
+        if not result or not result[0]:
+            return False
+        secret = result[0]
+    totp = pyotp.TOTP(secret)
+    return bool(totp.verify(str(token_intento).strip(), valid_window=1))
 
 def obtener_catalogos():
     with engine.connect() as conn:
@@ -137,6 +230,262 @@ def obtener_catalogos():
             "ubicaciones": locs,
             "actividades": acts
         }
+
+def obtener_proveedores_detallados():
+    with engine.connect() as conn:
+        conn.execute(text("""
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS contacto VARCHAR(100);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS telefono VARCHAR(50);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS direccion VARCHAR(150);
+        """))
+        conn.commit()
+        query = text("""
+            SELECT 
+                p.id_proveedor,
+                p.nombre,
+                COUNT(l.id_caso) AS total_lotes,
+                COALESCE(SUM(l.costo_lote_soles), 0) AS total_facturado,
+                COALESCE(SUM(l.cantidad), 0) AS total_unidades,
+                p.contacto,
+                p.telefono,
+                p.direccion
+            FROM proveedores p
+            LEFT JOIN lotes l ON p.id_proveedor = l.id_proveedor
+            GROUP BY p.id_proveedor, p.nombre, p.contacto, p.telefono, p.direccion
+            ORDER BY p.nombre
+        """)
+        provs = []
+        for r in conn.execute(query).fetchall():
+            pid = r[0]
+            mats_q = text("""
+                SELECT DISTINCT m.id_material, m.sku_descripcion, m.categoria, m.unidad_medida, COUNT(l.id_caso) as entregas
+                FROM lotes l
+                JOIN materiales m ON l.id_material = m.id_material
+                WHERE l.id_proveedor = :pid
+                GROUP BY m.id_material, m.sku_descripcion, m.categoria, m.unidad_medida
+                ORDER BY entregas DESC
+            """)
+            mats = [{"id": m[0], "sku_descripcion": m[1], "categoria": m[2], "unidad_medida": m[3], "entregas": m[4]} 
+                    for m in conn.execute(mats_q, {"pid": pid}).fetchall()]
+            cats = sorted(list(set(m["categoria"] for m in mats)))
+            
+            provs.append({
+                "id_proveedor": pid,
+                "nombre": r[1],
+                "total_lotes": int(r[2]),
+                "total_facturado": round(float(r[3]), 2),
+                "total_unidades": int(r[4]),
+                "contacto": r[5] or "",
+                "telefono": r[6] or "",
+                "direccion": r[7] or "",
+                "categorias": cats,
+                "materiales": mats
+            })
+        return provs
+
+def crear_proveedor(nombre, contacto=None, telefono=None, direccion=None, productos=None):
+    nombre = nombre.strip()
+    if not nombre:
+        return False, "El nombre del proveedor no puede estar vacío."
+    with engine.connect() as conn:
+        exists = conn.execute(text("SELECT id_proveedor FROM proveedores WHERE LOWER(nombre) = LOWER(:n)"), {"n": nombre}).fetchone()
+        if exists:
+            return False, f"El proveedor '{nombre}' ya existe."
+        
+        conn.execute(text("""
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS contacto VARCHAR(100);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS telefono VARCHAR(50);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS direccion VARCHAR(150);
+        """))
+        conn.commit()
+
+        res = conn.execute(text("""
+            INSERT INTO proveedores (nombre, contacto, telefono, direccion) 
+            VALUES (:n, :c, :t, :d) 
+            RETURNING id_proveedor
+        """), {
+            "n": nombre,
+            "c": (contacto.strip() if contacto else None),
+            "t": (telefono.strip() if telefono else None),
+            "d": (direccion.strip() if direccion else None)
+        })
+        conn.commit()
+        new_id = res.fetchone()[0]
+
+        lotes_creados = []
+        if productos and isinstance(productos, list):
+            act_rec = conn.execute(text("SELECT id_actividad FROM actividades WHERE nombre = 'Recepción en Puerta'")).fetchone()
+            id_act_recepcion = act_rec[0] if act_rec else 1
+
+            emp_aux = conn.execute(text("SELECT id_empleado FROM empleados WHERE rol = 'Aux. Recepción' LIMIT 1")).fetchone()
+            if not emp_aux:
+                emp_aux = conn.execute(text("SELECT id_empleado FROM empleados LIMIT 1")).fetchone()
+            id_emp = emp_aux[0] if emp_aux else 1
+
+            loc_descarga = conn.execute(text("SELECT id_ubicacion FROM ubicaciones WHERE nombre = 'Zona de Descarga' LIMIT 1")).fetchone()
+            id_loc = loc_descarga[0] if loc_descarga else 1
+
+            for idx, p in enumerate(productos):
+                mat_id = p.get("id_material")
+                if not mat_id:
+                    continue
+                try:
+                    cant = float(p.get("cantidad", 0))
+                except (ValueError, TypeError):
+                    cant = 0.0
+                try:
+                    costo = float(p.get("precio", p.get("costo_lote_soles", p.get("costo_total", 0))))
+                except (ValueError, TypeError):
+                    costo = 0.0
+
+                prio = p.get("prioridad") or "Normal"
+
+                codigo = p.get("codigo_lote") or p.get("id_caso")
+                if not codigo or not str(codigo).strip():
+                    ts_part = int(datetime.now().timestamp()) % 100000 + idx
+                    codigo = f"LOT-PRV{new_id}-{ts_part}"
+                else:
+                    codigo = str(codigo).strip()
+
+                existe_lote = conn.execute(text("SELECT id_caso FROM lotes WHERE id_caso = :id"), {"id": codigo}).fetchone()
+                if existe_lote:
+                    codigo = f"{codigo}-{idx+1}"
+
+                conn.execute(text("""
+                    INSERT INTO lotes (id_caso, id_material, cantidad, id_proveedor, costo_lote_soles, prioridad_produccion, id_ejecucion)
+                    VALUES (:id, :mat, :cant, :prov, :costo, :prio, NULL)
+                """), {
+                    "id": codigo,
+                    "mat": mat_id,
+                    "cant": cant,
+                    "prov": new_id,
+                    "costo": costo,
+                    "prio": prio
+                })
+
+                fecha_str = p.get("fecha")
+                ts = None
+                if fecha_str:
+                    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+                        try:
+                            ts = datetime.strptime(fecha_str.replace("Z", ""), fmt)
+                            break
+                        except Exception:
+                            pass
+                if not ts:
+                    ts = datetime.now()
+
+                conn.execute(text("""
+                    INSERT INTO eventos (id_caso, id_actividad, timestamp, id_empleado, estado_calidad, id_ubicacion, id_ejecucion)
+                    VALUES (:caso, :act, :ts, :emp, 'Aprobado', :loc, NULL)
+                """), {
+                    "caso": codigo,
+                    "act": id_act_recepcion,
+                    "ts": ts,
+                    "emp": id_emp,
+                    "loc": id_loc
+                })
+                lotes_creados.append(codigo)
+
+            conn.commit()
+
+        return True, {
+            "id_proveedor": new_id,
+            "nombre": nombre,
+            "contacto": contacto or "",
+            "telefono": telefono or "",
+            "direccion": direccion or "",
+            "lotes_creados": lotes_creados
+        }
+
+def obtener_proveedor_detalle(id_proveedor):
+    with engine.connect() as conn:
+        conn.execute(text("""
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS contacto VARCHAR(100);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS telefono VARCHAR(50);
+            ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS direccion VARCHAR(150);
+        """))
+        conn.commit()
+        prov = conn.execute(text("SELECT id_proveedor, nombre, contacto, telefono, direccion FROM proveedores WHERE id_proveedor = :id"), {"id": id_proveedor}).fetchone()
+        if not prov:
+            return None
+        
+        lotes_q = text("""
+            SELECT l.id_caso, m.sku_descripcion, m.categoria, l.cantidad, m.unidad_medida, l.costo_lote_soles, l.prioridad_produccion
+            FROM lotes l
+            JOIN materiales m ON l.id_material = m.id_material
+            WHERE l.id_proveedor = :id
+            ORDER BY l.id_caso DESC
+            LIMIT 50
+        """)
+        lotes = [{
+            "id_caso": r[0],
+            "material": r[1],
+            "categoria": r[2],
+            "cantidad": r[3],
+            "unidad_medida": r[4],
+            "costo": round(float(r[5]), 2),
+            "prioridad": r[6]
+        } for r in conn.execute(lotes_q, {"id": id_proveedor}).fetchall()]
+        
+        mats_q = text("""
+            SELECT DISTINCT m.id_material, m.sku_descripcion, m.categoria, m.unidad_medida, COUNT(l.id_caso) as entregas, AVG(l.costo_lote_soles) as costo_prom
+            FROM lotes l
+            JOIN materiales m ON l.id_material = m.id_material
+            WHERE l.id_proveedor = :id
+            GROUP BY m.id_material, m.sku_descripcion, m.categoria, m.unidad_medida
+            ORDER BY entregas DESC
+        """)
+        materiales = [{
+            "id_material": r[0],
+            "sku_descripcion": r[1],
+            "categoria": r[2],
+            "unidad_medida": r[3],
+            "entregas": r[4],
+            "costo_promedio": round(float(r[5]), 2) if r[5] else 0.0
+        } for r in conn.execute(mats_q, {"id": id_proveedor}).fetchall()]
+        
+        return {
+            "id_proveedor": prov[0],
+            "nombre": prov[1],
+            "contacto": prov[2] or "",
+            "telefono": prov[3] or "",
+            "direccion": prov[4] or "",
+            "total_lotes": len(lotes),
+            "materiales": materiales,
+            "lotes": lotes
+        }
+
+
+def obtener_materiales_con_proveedores():
+    with engine.connect() as conn:
+        mats_res = conn.execute(text("SELECT id_material, sku_descripcion, categoria, unidad_medida FROM materiales ORDER BY categoria, sku_descripcion")).fetchall()
+        result = []
+        for m in mats_res:
+            mid = m[0]
+            provs_q = text("""
+                SELECT p.id_proveedor, p.nombre, COUNT(l.id_caso) as total_entregas, AVG(l.costo_lote_soles) as costo_prom
+                FROM lotes l
+                JOIN proveedores p ON l.id_proveedor = p.id_proveedor
+                WHERE l.id_material = :mid
+                GROUP BY p.id_proveedor, p.nombre
+                ORDER BY total_entregas DESC
+            """)
+            provs = [{
+                "id_proveedor": p[0],
+                "nombre": p[1],
+                "total_entregas": p[2],
+                "costo_promedio": round(float(p[3]), 2) if p[3] else 0.0
+            } for p in conn.execute(provs_q, {"mid": mid}).fetchall()]
+            
+            result.append({
+                "id_material": mid,
+                "sku_descripcion": m[1],
+                "categoria": m[2],
+                "unidad_medida": m[3],
+                "proveedores": provs
+            })
+        return result
 
 def crear_lote(id_caso, id_material, cantidad, id_proveedor, costo_lote_soles, prioridad_produccion):
     with engine.connect() as conn:

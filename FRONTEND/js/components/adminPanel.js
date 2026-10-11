@@ -1,53 +1,71 @@
 import { api } from '../api.js';
+import { icon } from '../icons.js';
 
 export async function renderAdminPanel(container, showToast) {
     container.innerHTML = `
-        <h1>⚙️ Gestión del Sistema</h1>
-        <p class="subtitle">Panel exclusivo para el Administrador de Procesos.</p>
+        <div style="margin-bottom: 1.5rem;">
+            <h1 style="display: flex; align-items: center; gap: 0.6rem;">
+                ${icon('settings', { size: 24, color: '#818cf8' })}
+                <span>Gestión del Sistema</span>
+            </h1>
+            <p class="subtitle" style="margin-bottom: 0;">Panel exclusivo para la administración de usuarios, accesos y metas SLA.</p>
+        </div>
         
-        <div class="admin-tabs">
-            <button class="admin-tab-btn active" id="btn-tab-usuarios">👥 Gestión de Usuarios</button>
-            <button class="admin-tab-btn" id="btn-tab-sla">⏳ Configuración de Alertas (SLA)</button>
+        <div class="tabs-navigation" style="margin-bottom: 1.5rem;">
+            <button class="tab-btn active" id="btn-tab-usuarios" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                ${icon('users', { size: 16 })}
+                <span>Gestión de Usuarios</span>
+            </button>
+            <button class="tab-btn" id="btn-tab-sla" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                ${icon('clock', { size: 16 })}
+                <span>Configuración de Alertas (SLA)</span>
+            </button>
         </div>
         
         <div id="admin-tab-content-usuarios" class="admin-tab-content">
-            <div class="admin-columns">
-                <div class="admin-col">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.5rem;">
+                <div>
                     <div class="card">
-                        <h3>Crear Nuevo Usuario</h3>
-                        <form id="create-user-form" style="margin-top: 1rem;">
+                        <h3 style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;">
+                            ${icon('user-plus', { size: 18, color: '#818cf8' })}
+                            <span>Crear Nuevo Usuario</span>
+                        </h3>
+                        <form id="create-user-form">
                             <div class="form-group">
                                 <label for="new-username">Nombre de Usuario</label>
-                                <input type="text" id="new-username" class="form-control" placeholder="Nombre" required autocomplete="username">
+                                <input type="text" id="new-username" class="form-control" placeholder="Nombre de usuario" required autocomplete="username">
                             </div>
                             
                             <div class="form-group">
-                                <label for="new-password">Contraseña Temporal</label>
-                                <input type="password" id="new-password" class="form-control" placeholder="Contraseña" required autocomplete="new-password">
+                                <label for="new-password">Contraseña Inicial</label>
+                                <input type="password" id="new-password" class="form-control" placeholder="Contraseña de acceso" required autocomplete="new-password">
                             </div>
                             
                             <div class="form-group">
-                                <label for="new-role">Rol</label>
+                                <label for="new-role">Rol de Autorización</label>
                                 <select id="new-role" class="form-control">
                                     <option value="usuario">usuario</option>
                                     <option value="admin">admin</option>
                                 </select>
                             </div>
                             
-                            <button type="submit" class="btn btn-primary btn-block" style="margin-top: 1rem;">
-                                Registrar
+                            <button type="submit" class="btn btn-primary btn-block" style="margin-top: 1rem; display: flex; align-items: center; justify-content: center; gap: 0.4rem;">
+                                ${icon('plus', { size: 16 })}
+                                <span>Registrar Usuario y Configurar 2FA</span>
                             </button>
                         </form>
                     </div>
                 </div>
                 
-                <div class="admin-col">
+                <div>
                     <div class="card" style="height: 100%; min-height: 380px;">
-                        <h3>Usuarios Registrados</h3>
-                        <div id="users-list-container" style="margin-top: 1rem; display: flex; flex-direction: column; gap: 0.5rem; max-height: 300px; overflow-y: auto;">
-                            <!-- La lista se cargará dinámicamente -->
+                        <h3 style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem;">
+                            ${icon('users', { size: 18, color: '#818cf8' })}
+                            <span>Usuarios Registrados</span>
+                        </h3>
+                        <div id="users-list-container" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 320px; overflow-y: auto;">
                             <div class="spinner-container">
-                                <div class="spinner" style="width: 30px; height: 30px;"></div>
+                                <div class="spinner" style="width: 26px; height: 26px;"></div>
                             </div>
                         </div>
                     </div>
@@ -57,8 +75,11 @@ export async function renderAdminPanel(container, showToast) {
         
         <div id="admin-tab-content-sla" class="admin-tab-content" style="display: none;">
             <div class="card" style="max-width: 600px;">
-                <h3>Meta Global de Operación</h3>
-                <p class="subtitle" style="margin-bottom: 1.5rem; font-size: 0.9rem;">Define el tiempo máximo aceptable que debe tardar un caso/lote de principio a fin.</p>
+                <h3 style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
+                    ${icon('target', { size: 18, color: '#818cf8' })}
+                    <span>Meta Global de Operación</span>
+                </h3>
+                <p class="subtitle" style="margin-bottom: 1.5rem; font-size: 0.85rem;">Define el umbral máximo de tiempo (en horas) aceptable para el ciclo completo de cada lote.</p>
                 
                 <form id="sla-config-form">
                     <div class="form-group">
@@ -66,10 +87,44 @@ export async function renderAdminPanel(container, showToast) {
                         <input type="number" id="meta-tiempo" class="form-control" step="0.5" required>
                     </div>
                     
-                    <button type="submit" class="btn btn-primary" style="margin-top: 1rem;">
-                        Guardar Configuración
+                    <button type="submit" class="btn btn-primary" style="margin-top: 0.5rem; display: inline-flex; align-items: center; gap: 0.4rem;">
+                        ${icon('save', { size: 16 })}
+                        <span>Guardar Configuración</span>
                     </button>
                 </form>
+            </div>
+        </div>
+
+        <!-- Modal Admin 2FA Viewer -->
+        <div id="modal-admin-2fa" class="modal-overlay" style="display: none;">
+            <div class="modal-content-card">
+                <div class="modal-header">
+                    <h3 id="modal-admin-2fa-title" style="display: flex; align-items: center; gap: 0.5rem; margin: 0;">
+                        ${icon('shield-check', { size: 18, color: '#818cf8' })}
+                        <span>Credencial Google Authenticator 2FA</span>
+                    </h3>
+                    <button type="button" id="btn-close-admin-2fa" class="modal-close-btn">&times;</button>
+                </div>
+                <div class="modal-body" style="text-align: center;">
+                    <p id="modal-admin-2fa-user" style="font-weight: 600; margin-bottom: 0.5rem; color: #a5b4fc; font-size: 1.1rem;"></p>
+                    <div class="qr-box">
+                        <img id="modal-admin-qr-img" class="qr-image" src="" alt="QR Google Authenticator">
+                        <div style="margin-top: 1rem; width: 100%;">
+                            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.35rem;">Clave Secreta Manual:</div>
+                            <span id="modal-admin-secret" class="secret-key-display">--------</span>
+                        </div>
+                    </div>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4; margin-top: 1rem;">
+                        El usuario debe escanear este código con la aplicación móvil <b>Google Authenticator</b> para autorizar sus accesos.
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btn-reset-admin-2fa" class="btn btn-secondary" style="margin-right: auto; display: inline-flex; align-items: center; gap: 0.4rem;">
+                        ${icon('refresh', { size: 15 })}
+                        <span>Regenerar Clave 2FA</span>
+                    </button>
+                    <button type="button" id="btn-close-admin-2fa-footer" class="btn btn-primary">Cerrar</button>
+                </div>
             </div>
         </div>
     `;
@@ -97,6 +152,58 @@ export async function renderAdminPanel(container, showToast) {
     const usersContainer = document.getElementById('users-list-container');
     const currentUser = sessionStorage.getItem('usuario_actual');
 
+    const modalAdmin2fa = document.getElementById('modal-admin-2fa');
+    const modalAdminUser = document.getElementById('modal-admin-2fa-user');
+    const modalAdminQrImg = document.getElementById('modal-admin-qr-img');
+    const modalAdminSecret = document.getElementById('modal-admin-secret');
+    const btnCloseAdmin2fa = document.getElementById('btn-close-admin-2fa');
+    const btnCloseAdmin2faFooter = document.getElementById('btn-close-admin-2fa-footer');
+    const btnResetAdmin2fa = document.getElementById('btn-reset-admin-2fa');
+
+    let currentSelectedUser2fa = '';
+
+    const closeAdminModal = () => {
+        modalAdmin2fa.style.display = 'none';
+    };
+
+    btnCloseAdmin2fa.addEventListener('click', closeAdminModal);
+    btnCloseAdmin2faFooter.addEventListener('click', closeAdminModal);
+
+    async function showUser2faModal(username) {
+        currentSelectedUser2fa = username;
+        modalAdminUser.textContent = `Usuario: ${username}`;
+        modalAdminSecret.textContent = 'Cargando...';
+        modalAdminQrImg.src = '';
+        modalAdmin2fa.style.display = 'flex';
+
+        try {
+            const data = await api.getUser2FA(username);
+            if (data.success) {
+                modalAdminQrImg.src = data.qr_code;
+                modalAdminSecret.textContent = data.secret;
+            }
+        } catch (err) {
+            showToast(err.message || 'Error al obtener 2FA del usuario', 'error');
+            closeAdminModal();
+        }
+    }
+
+    btnResetAdmin2fa.addEventListener('click', async () => {
+        if (!currentSelectedUser2fa) return;
+        if (confirm(`¿Regenerar la clave 2FA para el usuario '${currentSelectedUser2fa}'? El token anterior dejará de funcionar.`)) {
+            try {
+                const data = await api.resetUser2FA(currentSelectedUser2fa);
+                if (data.success) {
+                    modalAdminQrImg.src = data.qr_code;
+                    modalAdminSecret.textContent = data.secret;
+                    showToast('Clave 2FA regenerada con éxito', 'success');
+                }
+            } catch (err) {
+                showToast(err.message || 'Error al regenerar 2FA', 'error');
+            }
+        }
+    });
+
     async function loadUsers() {
         try {
             usersContainer.innerHTML = '';
@@ -110,26 +217,48 @@ export async function renderAdminPanel(container, showToast) {
             users.forEach(user => {
                 const isSelf = user.usuario === currentUser;
                 const actionHtml = isSelf
-                    ? '<span style="font-size: 0.85rem; color: var(--text-muted); font-style: italic;">🔒 Tú (Protegido)</span>'
-                    : `<button class="btn btn-danger btn-delete-user" data-username="${user.usuario}" style="padding: 0.4rem 0.8rem; font-size: 0.85rem;">🗑️ Eliminar</button>`;
+                    ? `<span style="font-size: 0.85rem; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.3rem;">${icon('lock', { size: 13, color: '#94a3b8' })} Actual</span>`
+                    : `<button class="btn btn-danger btn-delete-user" data-username="${user.usuario}" style="padding: 0.35rem 0.7rem; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.3rem;">${icon('trash', { size: 13 })} <span>Eliminar</span></button>`;
 
                 const item = document.createElement('div');
                 item.className = 'user-list-item';
+                item.style.display = 'flex';
+                item.style.alignItems = 'center';
+                item.style.justifyContent = 'space-between';
+                item.style.padding = '0.75rem 1rem';
+                item.style.background = 'rgba(15, 23, 42, 0.6)';
+                item.style.border = '1px solid var(--border-color)';
+                item.style.borderRadius = 'var(--border-radius)';
+
                 item.innerHTML = `
                     <div class="user-info">
-                        <span class="user-username">👤 ${user.usuario}</span>
-                        <span class="user-role">Rol: ${user.rol}</span>
+                        <span class="user-username" style="font-weight: 600; display: flex; align-items: center; gap: 0.4rem;">
+                            ${icon('user', { size: 14, color: '#818cf8' })}
+                            <span>${user.usuario}</span>
+                        </span>
+                        <span class="user-role" style="font-size: 0.8rem; color: var(--text-muted);">Rol: ${user.rol}</span>
                     </div>
-                    <div>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        <button class="btn btn-secondary btn-view-2fa" data-username="${user.usuario}" style="padding: 0.35rem 0.7rem; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 0.3rem;">
+                            ${icon('qr-code', { size: 13 })}
+                            <span>QR 2FA</span>
+                        </button>
                         ${actionHtml}
                     </div>
                 `;
                 usersContainer.appendChild(item);
             });
 
+            document.querySelectorAll('.btn-view-2fa').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const username = e.currentTarget.getAttribute('data-username');
+                    showUser2faModal(username);
+                });
+            });
+
             document.querySelectorAll('.btn-delete-user').forEach(btn => {
                 btn.addEventListener('click', async (e) => {
-                    const username = e.target.getAttribute('data-username');
+                    const username = e.currentTarget.getAttribute('data-username');
                     if (confirm(`¿Estás seguro de eliminar al usuario '${username}'?`)) {
                         try {
                             const res = await api.deleteUser(username);
@@ -145,7 +274,7 @@ export async function renderAdminPanel(container, showToast) {
             });
 
         } catch (error) {
-            usersContainer.innerHTML = `<p style="color: var(--error);">Error al cargar la lista: ${error.message}</p>`;
+            usersContainer.innerHTML = `<p style="color: var(--error);">${icon('alert-triangle', { size: 14, color: 'var(--error)' })} Error al cargar la lista: ${error.message}</p>`;
         }
     }
 
@@ -162,6 +291,9 @@ export async function renderAdminPanel(container, showToast) {
                 showToast(res.message, 'success');
                 createForm.reset();
                 await loadUsers();
+                if (res.setup_2fa) {
+                    showUser2faModal(username);
+                }
             }
         } catch (error) {
             showToast(error.message || 'Error al crear usuario.', 'error');

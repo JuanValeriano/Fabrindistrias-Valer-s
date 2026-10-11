@@ -1,10 +1,12 @@
 import { api } from '../api.js';
+import { icon } from '../icons.js';
 
 export function renderTabProcessMap(container, id_ejecucion, currentFilters, showToast, data) {
     const interpretationHtml = (data && data.interpretaciones && data.interpretaciones.mapa_procesos) ? `
-        <div class="business-interpretation" style="margin-top: 1.5rem; padding: 1.25rem; background-color: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.05); border-left: 4px solid var(--primary); border-radius: 8px;">
-            <h4 style="margin-top: 0; color: var(--primary-hover); display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem;">
-                💡 Interpretación del Mapa de Procesos
+        <div class="business-interpretation" style="margin-top: 1.5rem; padding: 1.25rem; background-color: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color); border-left: 4px solid var(--primary); border-radius: var(--border-radius);">
+            <h4 style="margin-top: 0; color: #a5b4fc; display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem;">
+                ${icon('sparkles', { size: 16, color: '#818cf8' })}
+                <span>Interpretación del Mapa de Procesos</span>
             </h4>
             <p style="margin-bottom: 0; font-size: 0.95rem; line-height: 1.6; color: var(--text-main);">${data.interpretaciones.mapa_procesos}</p>
         </div>
@@ -12,7 +14,10 @@ export function renderTabProcessMap(container, id_ejecucion, currentFilters, sho
 
     container.innerHTML = `
         <div class="card" style="margin-top: 1rem;">
-            <h3>🗺️ Descubrimiento del Flujo Real</h3>
+            <h3 style="display: flex; align-items: center; gap: 0.5rem;">
+                ${icon('map', { size: 20, color: '#818cf8' })}
+                <span>Descubrimiento del Flujo Real</span>
+            </h3>
             <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
                 Visualiza el modelo del proceso descubierto a partir del registro de eventos cargado.
             </p>
@@ -36,9 +41,7 @@ export function renderTabProcessMap(container, id_ejecucion, currentFilters, sho
                 <img id="process-graph-image" class="process-graph-img" style="display: none;" alt="Grafo de Procesos DFG">
             </div>
             
-            <div id="graph-info-banner" class="alert alert-info" style="margin-top: 1.5rem; margin-bottom: 0;">
-                <!-- Rellenado dinámicamente según el tipo de grafo -->
-            </div>
+            <div id="graph-info-banner" class="alert alert-info" style="margin-top: 1.5rem; margin-bottom: 0;"></div>
             
             ${interpretationHtml}
         </div>
@@ -60,13 +63,19 @@ export function renderTabProcessMap(container, id_ejecucion, currentFilters, sho
 
         if (selectedType === 'desempeño') {
             infoBanner.innerHTML = `
-                <h4>💡 Cómo leer el Grafo de Desempeño</h4>
-                <p>Las flechas indican la dirección del flujo. Los números sobre las flechas muestran el <strong>tiempo promedio</strong> transcurrido entre las actividades. Las flechas más gruesas o de colores más intensos representan transiciones lentas; aquí es donde se encuentra el <strong>cuello de botella</strong> de tu proceso.</p>
+                <h4 style="display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.4rem 0;">
+                    ${icon('info', { size: 16, color: '#38bdf8' })}
+                    <span>Cómo interpretar el Grafo de Desempeño</span>
+                </h4>
+                <p>Las flechas indican la dirección del flujo. Los valores sobre las flechas muestran el <strong>tiempo promedio</strong> transcurrido entre las actividades. Las flechas más gruesas representan transiciones lentas que corresponden a los <strong>cuellos de botella</strong> del proceso.</p>
             `;
         } else {
             infoBanner.innerHTML = `
-                <h4>💡 Cómo leer el Grafo de Frecuencias</h4>
-                <p>Los números muestran el número de veces que se realizó cada transición. Las líneas gruesas indican los caminos más recorridos de principio a fin.</p>
+                <h4 style="display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.4rem 0;">
+                    ${icon('info', { size: 16, color: '#38bdf8' })}
+                    <span>Cómo interpretar el Grafo de Frecuencias</span>
+                </h4>
+                <p>Los valores indican la cantidad de veces que se realizó cada transición. Las rutas más densas representan el trayecto estándar ejecutado con mayor frecuencia.</p>
             `;
         }
     }

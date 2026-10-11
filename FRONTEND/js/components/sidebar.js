@@ -1,89 +1,113 @@
 import { api } from '../api.js';
+import { icon } from '../icons.js';
 
 export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess, onApplyFilters, currentFilters = null, metadata = null) {
     const usuario = sessionStorage.getItem('usuario_actual') || 'Usuario';
     const rol = sessionStorage.getItem('rol') || 'usuario';
 
-    const menuItems = rol === 'admin'
-        ? ["📜 Historial de Análisis", "⚙️ Panel de Administrador", "👤 Mi Perfil"]
-        : ["📜 Historial de Análisis", "👤 Mi Perfil"];
+    const normalizedActive = (activeMenu || '').toLowerCase().includes('historial') || activeMenu === 'history' ? 'history'
+        : (activeMenu || '').toLowerCase().includes('comparativa') || activeMenu === 'monthly' ? 'monthly'
+        : (activeMenu || '').toLowerCase().includes('administrador') || activeMenu === 'admin' ? 'admin'
+        : (activeMenu || '').toLowerCase().includes('perfil') || activeMenu === 'profile' ? 'profile'
+        : activeMenu;
+
+    const menuItems = [
+        { id: 'history', label: 'Historial de Análisis', iconName: 'history' },
+        { id: 'monthly', label: 'Comparativa Mensual', iconName: 'trending-up' },
+        ...(rol === 'admin' ? [{ id: 'admin', label: 'Panel de Administrador', iconName: 'settings' }] : []),
+        { id: 'profile', label: 'Mi Perfil', iconName: 'user' }
+    ];
 
     let sidebarHtml = `
         <div class="sidebar-header">
-            <h2 class="sidebar-title">🧭 Valer's PM</h2>
+            <div class="brand-badge">
+                <div class="brand-icon-box">
+                    ${icon('compass', { size: 20 })}
+                </div>
+                <div>
+                    <h2 class="sidebar-title">Valer's PM</h2>
+                    <span class="brand-subtitle">Process Intelligence</span>
+                </div>
+            </div>
         </div>
+
         <div class="user-badge">
-            👤 Usuario: <strong>${usuario}</strong><br>
-            Rol: <strong>${rol.charAt(0).toUpperCase() + rol.slice(1)}</strong>
+            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+                ${icon('user', { size: 14, color: '#818cf8' })}
+                <span>Usuario: <strong>${usuario}</strong></span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                ${icon('shield', { size: 14, color: '#94a3b8' })}
+                <span>Rol: <strong>${rol.charAt(0).toUpperCase() + rol.slice(1)}</strong></span>
+            </div>
         </div>
         
         <nav class="sidebar-menu">
             ${menuItems.map(item => `
-                <button class="menu-item ${activeMenu === item ? 'active' : ''}" data-view="${item}">
-                    ${item}
+                <button class="menu-item ${normalizedActive === item.id ? 'active' : ''}" data-view="${item.id}">
+                    <span class="menu-icon">${icon(item.iconName, { size: 18 })}</span>
+                    <span>${item.label}</span>
                 </button>
             `).join('')}
-            <button class="menu-item" id="btn-logout" style="margin-top: 1rem; border: 1px solid rgba(239, 68, 68, 0.2); color: var(--error);">
-                🚪 Cerrar Sesión
+            <button class="menu-item menu-item-danger" id="btn-logout">
+                <span class="menu-icon">${icon('log-out', { size: 18 })}</span>
+                <span>Cerrar Sesión</span>
             </button>
         </nav>
     `;
 
-    if (activeMenu === '📊 Nuevo Análisis') {
+    if (normalizedActive === 'history') {
         sidebarHtml += `
             <div class="filter-section">
                 <div class="filter-group">
-                    <label>📁 Carga de Datos</label>
-                    <input type="file" id="analysis-file-input" accept=".csv,.xlsx,.xls" style="font-size: 0.85rem; padding: 0.5rem;">
-                    <div id="file-info-label" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem; display: none;"></div>
-                </div>
-                <button class="btn btn-primary btn-block" id="btn-save-analyze" disabled>
-                    💾 Analizar y Guardar
-                </button>
-            </div>
-        `;
-    }
-
-    if (activeMenu === '📜 Historial de Análisis') {
-        sidebarHtml += `
-            <div class="filter-section">
-                <div class="filter-group">
-                    <label>📥 Cargar Histórico</label>
+                    <label style="display: flex; align-items: center; gap: 0.4rem;">
+                        ${icon('download', { size: 15, color: '#818cf8' })}
+                        <span>Cargar Histórico</span>
+                    </label>
                     <select id="select-history-analysis" class="form-control" style="font-size: 0.9rem;">
                         <option value="">Cargando historial...</option>
                     </select>
                 </div>
                 <button class="btn btn-primary btn-block" id="btn-load-history" disabled>
-                    Cargar Análisis
+                    ${icon('activity', { size: 16 })}
+                    <span>Cargar Análisis</span>
                 </button>
             </div>
         `;
     }
 
-    const isAnalysisView = activeMenu === '📊 Nuevo Análisis' || activeMenu === '📜 Historial de Análisis';
+    const isAnalysisView = normalizedActive === 'history';
     if (isAnalysisView && metadata) {
         const fInicio = currentFilters?.f_inicio || metadata.fecha_min;
         const fFin = currentFilters?.f_fin || metadata.fecha_max;
         const selectedVar = currentFilters?.var_seleccionada || 'Todas';
-        const empsVal = currentFilters?.emps_seleccionados || metadata.empleados;
 
         sidebarHtml += `
             <div class="filter-section" id="data-filters-section">
-                <label style="font-size: 0.9rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.25rem;">🔍 Filtros de Búsqueda</label>
+                <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.5rem;">
+                    ${icon('filter', { size: 16, color: '#818cf8' })}
+                    <span>Filtros de Búsqueda</span>
+                </label>
                 
                 <div class="filter-group">
-                    <label>📅 Rango de Fechas</label>
+                    <label style="display: flex; align-items: center; gap: 0.35rem;">
+                        ${icon('calendar', { size: 14, color: '#94a3b8' })}
+                        <span>Rango de Fechas</span>
+                    </label>
                     <div class="date-range-row">
-                        <input type="date" id="filter-date-start" value="${fInicio}" min="${metadata.fecha_min}" max="${metadata.fecha_max}" style="padding: 0.5rem;">
-                        <span>a</span>
-                        <input type="date" id="filter-date-end" value="${fFin}" min="${metadata.fecha_min}" max="${metadata.fecha_max}" style="padding: 0.5rem;">
+                        <input type="date" id="filter-date-start" value="${fInicio}" min="${metadata.fecha_min}" max="${metadata.fecha_max}">
+                        <span style="color: var(--text-muted); font-size: 0.85rem;">a</span>
+                        <input type="date" id="filter-date-end" value="${fFin}" min="${metadata.fecha_min}" max="${metadata.fecha_max}">
                     </div>
                 </div>
                 
                 <div class="filter-group">
-                    <label>🔄 Variantes de Proceso</label>
-                    <select id="filter-variant" class="form-control" style="padding: 0.5rem; font-size: 0.9rem;">
-                        <option value="Todas" ${selectedVar === 'Todas' ? 'selected' : ''}>Todas</option>
+                    <label style="display: flex; align-items: center; gap: 0.35rem;">
+                        ${icon('git-branch', { size: 14, color: '#94a3b8' })}
+                        <span>Variantes de Proceso</span>
+                    </label>
+                    <select id="filter-variant" class="form-control">
+                        <option value="Todas" ${selectedVar === 'Todas' ? 'selected' : ''}>Todas las variantes</option>
                         ${metadata.variantes.map(v => `
                             <option value="${v.id}" ${selectedVar === v.id ? 'selected' : ''}>${v.id}</option>
                         `).join('')}
@@ -91,15 +115,19 @@ export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess
                 </div>
                 
                 <div class="filter-group">
-                    <label>👤 Filtrar por Empleado</label>
-                    <input type="text" id="filter-employee-search" placeholder="Buscar..." style="padding: 0.5rem; font-size: 0.85rem; margin-bottom: 0.5rem;">
+                    <label style="display: flex; align-items: center; gap: 0.35rem;">
+                        ${icon('users', { size: 14, color: '#94a3b8' })}
+                        <span>Filtrar por Empleado</span>
+                    </label>
+                    <input type="text" id="filter-employee-search" placeholder="Buscar por nombre..." style="margin-bottom: 0.5rem;">
                     <div class="checkbox-list-container" id="employee-checkboxes-list">
-                        <!-- Checkboxes cargados por JS -->
+                        <!-- Checkboxes inyectados por JS -->
                     </div>
                 </div>
                 
                 <button class="btn btn-primary btn-block" id="btn-apply-filters" style="margin-top: 0.5rem;">
-                    Aplicar Filtros 🚀
+                    ${icon('check', { size: 16 })}
+                    <span>Aplicar Filtros</span>
                 </button>
             </div>
         `;
@@ -114,79 +142,47 @@ export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess
         });
     });
 
-    document.getElementById('btn-logout').addEventListener('click', () => {
-        sessionStorage.clear();
-        navigateTo('login');
-    });
-
-    if (activeMenu === '📊 Nuevo Análisis') {
-        const fileInput = document.getElementById('analysis-file-input');
-        const saveBtn = document.getElementById('btn-save-analyze');
-        const fileInfo = document.getElementById('file-info-label');
-
-        fileInput.addEventListener('change', () => {
-            const file = fileInput.files[0];
-            if (file) {
-                fileInfo.innerText = `Detectado: ${file.name}`;
-                fileInfo.style.display = 'block';
-                saveBtn.disabled = false;
-            } else {
-                fileInfo.style.display = 'none';
-                saveBtn.disabled = true;
-            }
-        });
-
-        saveBtn.addEventListener('click', async () => {
-            const file = fileInput.files[0];
-            if (file) {
-                saveBtn.disabled = true;
-                saveBtn.innerText = 'Cargando y procesando... ⏳';
-                try {
-                    const res = await api.uploadFile(file);
-                    if (res.success) {
-                        onUploadSuccess(res.id_ejecucion);
-                    }
-                } catch (error) {
-                    alert(`Error al subir archivo: ${error.message}`);
-                } finally {
-                    saveBtn.disabled = false;
-                    saveBtn.innerText = '💾 Analizar y Guardar';
-                }
-            }
+    const logoutBtn = document.getElementById('btn-logout');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+            sessionStorage.clear();
+            navigateTo('login');
         });
     }
 
-    if (activeMenu === '📜 Historial de Análisis') {
+    if (normalizedActive === 'history') {
         const selectHist = document.getElementById('select-history-analysis');
         const loadBtn = document.getElementById('btn-load-history');
 
-        api.getHistory().then(history => {
-            selectHist.innerHTML = '';
-            if (history.length === 0) {
-                selectHist.innerHTML = '<option value="">Sin análisis en historial</option>';
-                return;
-            }
-            selectHist.innerHTML = '<option value="">Selecciona un análisis...</option>';
-            history.forEach(item => {
-                const opt = document.createElement('option');
-                opt.value = item.id_ejecucion;
-                opt.innerText = item.nombre_analisis;
-                selectHist.appendChild(opt);
+        if (selectHist && loadBtn) {
+            api.getHistory().then(history => {
+                selectHist.innerHTML = '';
+                if (!history || history.length === 0) {
+                    selectHist.innerHTML = '<option value="">Sin análisis registrados</option>';
+                    return;
+                }
+                selectHist.innerHTML = '<option value="">Selecciona un análisis...</option>';
+                history.forEach(item => {
+                    const opt = document.createElement('option');
+                    opt.value = item.id_ejecucion;
+                    opt.innerText = item.nombre_analisis;
+                    selectHist.appendChild(opt);
+                });
+            }).catch(err => {
+                selectHist.innerHTML = '<option value="">Error al cargar historial</option>';
             });
-        }).catch(err => {
-            selectHist.innerHTML = '<option value="">Error al cargar historial</option>';
-        });
 
-        selectHist.addEventListener('change', () => {
-            loadBtn.disabled = !selectHist.value;
-        });
+            selectHist.addEventListener('change', () => {
+                loadBtn.disabled = !selectHist.value;
+            });
 
-        loadBtn.addEventListener('click', () => {
-            const idVal = selectHist.value;
-            if (idVal) {
-                onUploadSuccess(idVal);
-            }
-        });
+            loadBtn.addEventListener('click', () => {
+                const idVal = selectHist.value;
+                if (idVal) {
+                    onUploadSuccess(idVal);
+                }
+            });
+        }
     }
 
     if (isAnalysisView && metadata) {
@@ -197,6 +193,7 @@ export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess
         const empsVal = currentFilters?.emps_seleccionados || metadata.empleados;
 
         function populateEmployees(filterText = '') {
+            if (!checkboxContainer) return;
             checkboxContainer.innerHTML = '';
             metadata.empleados.forEach(emp => {
                 if (emp.toString().toLowerCase().includes(filterText.toLowerCase())) {
@@ -212,30 +209,34 @@ export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess
             });
         }
 
-        searchInput.addEventListener('input', () => {
-            populateEmployees(searchInput.value);
-        });
+        if (searchInput) {
+            searchInput.addEventListener('input', () => {
+                populateEmployees(searchInput.value);
+            });
+        }
 
         populateEmployees();
 
-        applyBtn.addEventListener('click', () => {
-            const startDate = document.getElementById('filter-date-start').value;
-            const endDate = document.getElementById('filter-date-end').value;
-            const variant = document.getElementById('filter-variant').value;
+        if (applyBtn) {
+            applyBtn.addEventListener('click', () => {
+                const startDate = document.getElementById('filter-date-start').value;
+                const endDate = document.getElementById('filter-date-end').value;
+                const variant = document.getElementById('filter-variant').value;
 
-            const selectedEmps = [];
-            checkboxContainer.querySelectorAll('.emp-checkbox:checked').forEach(chk => {
-                selectedEmps.push(chk.value);
+                const selectedEmps = [];
+                checkboxContainer.querySelectorAll('.emp-checkbox:checked').forEach(chk => {
+                    selectedEmps.push(chk.value);
+                });
+
+                const filters = {
+                    f_inicio: startDate,
+                    f_fin: endDate,
+                    var_seleccionada: variant,
+                    emps_seleccionados: selectedEmps
+                };
+
+                onApplyFilters(filters);
             });
-
-            const filters = {
-                f_inicio: startDate,
-                f_fin: endDate,
-                var_seleccionada: variant,
-                emps_seleccionados: selectedEmps
-            };
-
-            onApplyFilters(filters);
-        });
+        }
     }
 }

@@ -1,11 +1,16 @@
+import { icon } from '../icons.js';
+
 export function renderTabRawData(container, data) {
     const rawData = data.datos_crudos || [];
 
     if (rawData.length === 0) {
         container.innerHTML = `
             <div class="alert alert-info" style="margin-top: 1rem;">
-                <h4>📋 Sin Registros</h4>
-                <p>No hay eventos disponibles en este momento.</p>
+                <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+                    ${icon('info', { size: 18, color: '#38bdf8' })}
+                    <h4 style="margin: 0;">Sin Registros Disponibles</h4>
+                </div>
+                <p>No hay eventos registrados en este momento para los filtros seleccionados.</p>
             </div>
         `;
         return;
@@ -27,9 +32,12 @@ export function renderTabRawData(container, data) {
 
     container.innerHTML = `
         <div class="card" style="margin-top: 1rem;">
-            <h3>📋 Base de Datos Completa (Datos Filtrados)</h3>
+            <h3 style="display: flex; align-items: center; gap: 0.5rem;">
+                ${icon('table', { size: 20, color: '#818cf8' })}
+                <span>Base de Datos de Registros (Datos Filtrados)</span>
+            </h3>
             <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
-                Listado completo de eventos y transacciones que coinciden con los filtros aplicados.
+                Listado tabular de eventos y transacciones que coinciden con los criterios de filtrado seleccionados.
             </p>
             
             <div class="table-responsive">
@@ -45,13 +53,19 @@ export function renderTabRawData(container, data) {
                 </table>
             </div>
             
-            <div class="pagination-controls">
-                <span class="pagination-info" id="raw-pagination-info">
+            <div class="pagination-controls" style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; flex-wrap: wrap; gap: 1rem;">
+                <span class="pagination-info" id="raw-pagination-info" style="font-size: 0.85rem; color: var(--text-muted);">
                     Mostrando 0-0 de 0 registros
                 </span>
-                <div class="pagination-buttons">
-                    <button class="btn btn-secondary" id="btn-prev-page" style="padding: 0.5rem 1rem; font-size: 0.85rem;">◀ Anterior</button>
-                    <button class="btn btn-secondary" id="btn-next-page" style="padding: 0.5rem 1rem; font-size: 0.85rem;">Siguiente ▶</button>
+                <div class="pagination-buttons" style="display: flex; gap: 0.5rem;">
+                    <button class="btn btn-secondary" id="btn-prev-page" style="padding: 0.45rem 0.9rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.3rem;">
+                        ${icon('chevron-left', { size: 14 })}
+                        <span>Anterior</span>
+                    </button>
+                    <button class="btn btn-secondary" id="btn-next-page" style="padding: 0.45rem 0.9rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.3rem;">
+                        <span>Siguiente</span>
+                        ${icon('chevron-right', { size: 14 })}
+                    </button>
                 </div>
             </div>
         </div>

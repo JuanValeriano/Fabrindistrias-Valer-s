@@ -28,14 +28,32 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-    login: async (usuario, password) => {
+    login: async (usuario, password, token) => {
         return request('/api/erp/auth/login', {
+            method: 'POST',
+            body: { usuario, password, token }
+        });
+    },
+
+    setup2FA: async (usuario, password = null) => {
+        return request('/api/erp/auth/2fa/setup', {
             method: 'POST',
             body: { usuario, password }
         });
     },
 
+    verify2FA: async (usuario, token) => {
+        return request('/api/erp/auth/2fa/verify', {
+            method: 'POST',
+            body: { usuario, token }
+        });
+    },
+
     getCatalogs: async () => {
+        return request('/api/erp/catalogos');
+    },
+
+    getCatalogos: async () => {
         return request('/api/erp/catalogos');
     },
 
@@ -65,5 +83,25 @@ export const api = {
         return request('/api/erp/simulation/inject', {
             method: 'POST'
         });
+    },
+
+    getProveedores: async () => {
+        return request('/api/erp/proveedores');
+    },
+
+    createProveedor: async (data) => {
+        const body = typeof data === 'string' ? { nombre: data } : data;
+        return request('/api/erp/proveedores', {
+            method: 'POST',
+            body
+        });
+    },
+
+    getProveedorDetail: async (id) => {
+        return request(`/api/erp/proveedores/${id}`);
+    },
+
+    getMaterialesProveedores: async () => {
+        return request('/api/erp/materiales-proveedores');
     }
 };

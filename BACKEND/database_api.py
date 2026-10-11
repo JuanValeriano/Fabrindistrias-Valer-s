@@ -3,6 +3,10 @@ from datetime import datetime
 from sqlalchemy import create_engine, text
 import bcrypt
 import os
+import io
+import base64
+import pyotp
+import qrcode
 
 env_path = ".env" if os.path.exists(".env") else "../.env"
 if os.path.exists(env_path):
@@ -16,7 +20,12 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 if not DATABASE_URL:
     DATABASE_URL = "postgresql://postgres:963852741.@localhost:5432/VALERS"
 
-engine = create_engine(DATABASE_URL, echo=False)
+engine = create_engine(
+    DATABASE_URL,
+    echo=False,
+    pool_pre_ping=True,
+    pool_recycle=300
+)
 
 def inicializar_tablas_sistema():
     with engine.connect() as conn:
@@ -24,9 +33,20 @@ def inicializar_tablas_sistema():
             CREATE TABLE IF NOT EXISTS usuarios (
                 usuario VARCHAR(50) PRIMARY KEY,
                 password_hash TEXT NOT NULL,
-                rol VARCHAR(20) NOT NULL
+                rol VARCHAR(20) NOT NULL,
+                totp_secret VARCHAR(64)
             );
         """))
+        conn.execute(text("""
+            ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS totp_secret VARCHAR(64);
+        """))
+        conn.commit()
+
+        # Asegurar que usuarios existentes tengan totp_secret
+        res = conn.execute(text("SELECT usuario FROM usuarios WHERE totp_secret IS NULL OR totp_secret = ''")).fetchall()
+        for r in res:
+            conn.execute(text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"), {"s": pyotp.random_base32(), "u": r[0]})
+        conn.commit()
 
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS configuracion_sistema (
@@ -268,29 +288,131 @@ def ejecutar_migracion_relacional():
             conn.rollback()
             print(f"Error durante la migracion de base de datos: {e}")
 
-def crear_usuario(nombre_usuario, password_plano, rol):
+def crear_usuario(nombre_usuario, password_plano, rol, totp_secret=None):
+    if not totp_secret:
+        totp_secret = pyotp.random_base32()
     bytes_password = password_plano.encode('utf-8')
     sal = bcrypt.gensalt()
     hash_password = bcrypt.hashpw(bytes_password, sal).decode('utf-8')
     
     with engine.connect() as conn:
-        query = text("INSERT INTO usuarios (usuario, password_hash, rol) VALUES (:u, :p, :r) ON CONFLICT (usuario) DO NOTHING")
-        conn.execute(query, {"u": nombre_usuario, "p": hash_password, "r": rol})
+        query = text("""
+            INSERT INTO usuarios (usuario, password_hash, rol, totp_secret)
+            VALUES (:u, :p, :r, :s)
+            ON CONFLICT (usuario) DO UPDATE 
+            SET totp_secret = COALESCE(usuarios.totp_secret, :s)
+        """)
+        conn.execute(query, {"u": nombre_usuario, "p": hash_password, "r": rol, "s": totp_secret})
         conn.commit()
+    return totp_secret
 
-def verificar_login(nombre_usuario, password_intento):
+def verificar_login(nombre_usuario, password_intento, token_intento=None):
     with engine.connect() as conn:
-        result = conn.execute(text("SELECT password_hash, rol FROM usuarios WHERE usuario = :u"), {"u": nombre_usuario}).fetchone()
-        if result:
-            hash_guardado = result[0].encode('utf-8')
-            if bcrypt.checkpw(password_intento.encode('utf-8'), hash_guardado):
-                return True, result[1]
-    return False, None
+        result = conn.execute(
+            text("SELECT password_hash, rol, totp_secret FROM usuarios WHERE usuario = :u"),
+            {"u": nombre_usuario}
+        ).fetchone()
+        if not result:
+            return False, None, "Usuario o contraseña incorrectos"
+            
+        hash_guardado = result[0].encode('utf-8')
+        if not bcrypt.checkpw(password_intento.encode('utf-8'), hash_guardado):
+            return False, None, "Usuario o contraseña incorrectos"
+            
+        rol = result[1]
+        totp_secret = result[2]
+        
+        if not totp_secret:
+            totp_secret = pyotp.random_base32()
+            conn.execute(
+                text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"),
+                {"s": totp_secret, "u": nombre_usuario}
+            )
+            conn.commit()
+            
+        if not token_intento or not str(token_intento).strip():
+            return False, None, "Código de Google Authenticator requerido"
+            
+        totp = pyotp.TOTP(totp_secret)
+        if not totp.verify(str(token_intento).strip(), valid_window=1):
+            return False, None, "Código de Google Authenticator inválido o expirado"
+            
+        return True, rol, "Autenticación exitosa"
+
+def cambiar_contrasena(nombre_usuario, pass_actual, pass_nueva):
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT password_hash FROM usuarios WHERE usuario = :u"), {"u": nombre_usuario}).fetchone()
+        if not result:
+            return False, "Usuario no encontrado."
+        hash_guardado = result[0].encode('utf-8')
+        if not bcrypt.checkpw(pass_actual.encode('utf-8'), hash_guardado):
+            return False, "La contraseña actual no es correcta."
+            
+        bytes_nueva = pass_nueva.encode('utf-8')
+        sal = bcrypt.gensalt()
+        hash_nuevo = bcrypt.hashpw(bytes_nueva, sal).decode('utf-8')
+        conn.execute(text("UPDATE usuarios SET password_hash = :p WHERE usuario = :u"), {"p": hash_nuevo, "u": nombre_usuario})
+        conn.commit()
+    return True, "Contraseña actualizada correctamente."
+
+def generar_setup_2fa(nombre_usuario, issuer="VALERS PM"):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT totp_secret FROM usuarios WHERE usuario = :u"),
+            {"u": nombre_usuario}
+        ).fetchone()
+        if not result:
+            return None
+        secret = result[0]
+        if not secret:
+            secret = pyotp.random_base32()
+            conn.execute(
+                text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"),
+                {"s": secret, "u": nombre_usuario}
+            )
+            conn.commit()
+            
+    totp = pyotp.TOTP(secret)
+    uri = totp.provisioning_uri(name=nombre_usuario, issuer_name=issuer)
+    
+    img = qrcode.make(uri)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    qr_base64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    
+    return {
+        "usuario": nombre_usuario,
+        "secret": secret,
+        "qr_code": f"data:image/png;base64,{qr_base64}",
+        "otpauth_url": uri
+    }
+
+def verificar_token_2fa(nombre_usuario, token_intento):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT totp_secret FROM usuarios WHERE usuario = :u"),
+            {"u": nombre_usuario}
+        ).fetchone()
+        if not result or not result[0]:
+            return False
+        secret = result[0]
+    totp = pyotp.TOTP(secret)
+    return bool(totp.verify(str(token_intento).strip(), valid_window=1))
+
+def regenerar_secret_2fa(nombre_usuario, issuer="VALERS PM"):
+    new_secret = pyotp.random_base32()
+    with engine.connect() as conn:
+        conn.execute(
+            text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"),
+            {"s": new_secret, "u": nombre_usuario}
+        )
+        conn.commit()
+    return generar_setup_2fa(nombre_usuario, issuer=issuer)
 
 def obtener_usuarios():
     with engine.connect() as conn:
-        result = conn.execute(text("SELECT usuario, rol FROM usuarios"))
-        return [{"usuario": r[0], "rol": r[1]} for r in result.fetchall()]
+        result = conn.execute(text("SELECT usuario, rol, totp_secret FROM usuarios ORDER BY usuario"))
+        return [{"usuario": r[0], "rol": r[1], "tiene_2fa": bool(r[2])} for r in result.fetchall()]
 
 def eliminar_usuario(nombre_usuario):
     with engine.connect() as conn:
@@ -387,7 +509,7 @@ def guardar_nuevo_analisis(df, nombre_archivo):
     return id_ejecucion, nombre_analisis
 
 def obtener_lista_analisis():
-    res_list = [{"id_ejecucion": "LIVE", "nombre_analisis": "🟢 Datos en Vivo (ERP)", "fecha_subida": "En vivo"}]
+    res_list = [{"id_ejecucion": "LIVE", "nombre_analisis": "Datos en Vivo (ERP)", "fecha_subida": "En vivo"}]
     
     query = """
     SELECT id_ejecucion, nombre_analisis, fecha_subida 
@@ -463,3 +585,143 @@ def obtener_datos_analisis(id_ejecucion):
         params = {"id": id_ejecucion}
         
     return pd.read_sql_query(text(query), engine, params=params)
+
+def obtener_comparativa_mensual(id_ejecucion=None):
+    if not id_ejecucion or id_ejecucion == "LIVE":
+        df = obtener_datos_analisis(id_ejecucion if id_ejecucion else "LIVE")
+    else:
+        df = obtener_datos_analisis(id_ejecucion)
+        
+    if df.empty:
+        try:
+            df = pd.read_sql_query("SELECT * FROM registro_eventos_inventario", engine)
+        except Exception:
+            pass
+
+    if df.empty:
+        return {
+            "meses": [],
+            "resumen_global": {
+                "total_meses": 0,
+                "tendencia_general": "Sin datos",
+                "resumen_texto": "No se encontraron eventos para calcular la comparativa histórica."
+            }
+        }
+
+    col_caso = next((c for c in df.columns if c.lower() == 'id_caso'), 'ID_Caso')
+    col_time = next((c for c in df.columns if c.lower() in ('timestamp', 'fecha_hora')), 'Timestamp')
+    col_costo = next((c for c in df.columns if c.lower() == 'costo_lote_soles'), None)
+    
+    df[col_time] = pd.to_datetime(df[col_time], errors='coerce')
+    df = df.dropna(subset=[col_time, col_caso])
+    
+    meta_horas = obtener_meta_tiempo()
+    
+    casos = df.groupby(col_caso).agg(
+        Inicio=(col_time, 'min'),
+        Fin=(col_time, 'max'),
+        Costo=(col_costo, 'first') if col_costo else (col_time, 'count')
+    ).reset_index()
+    
+    casos['Duracion_Horas'] = (casos['Fin'] - casos['Inicio']).dt.total_seconds() / 3600.0
+    casos['Mes_Key'] = casos['Inicio'].dt.strftime('%Y-%m')
+    casos['Retrasado'] = casos['Duracion_Horas'] > meta_horas
+    
+    nombres_meses = {
+        '01': 'Enero', '02': 'Febrero', '03': 'Marzo', '04': 'Abril',
+        '05': 'Mayo', '06': 'Junio', '07': 'Julio', '08': 'Agosto',
+        '09': 'Septiembre', '10': 'Octubre', '11': 'Noviembre', '12': 'Diciembre'
+    }
+    
+    meses_keys = sorted(casos['Mes_Key'].unique())
+    meses_data = []
+    
+    for i, m_key in enumerate(meses_keys):
+        sub = casos[casos['Mes_Key'] == m_key]
+        total_casos = len(sub)
+        t_prom = round(float(sub['Duracion_Horas'].mean()), 2) if total_casos > 0 else 0.0
+        t_med = round(float(sub['Duracion_Horas'].median()), 2) if total_casos > 0 else 0.0
+        retrasados = int(sub['Retrasado'].sum())
+        a_tiempo = total_casos - retrasados
+        pct_sla = round(float((a_tiempo / total_casos) * 100), 1) if total_casos > 0 else 100.0
+        costo_prom = round(float(sub['Costo'].mean()), 2) if (col_costo and total_casos > 0) else 0.0
+        
+        parts = m_key.split('-')
+        mes_num = parts[1] if len(parts) > 1 else '01'
+        anio = parts[0] if len(parts) > 0 else ''
+        nombre_mes = f"{nombres_meses.get(mes_num, mes_num)} {anio}"
+        
+        if i == 0:
+            delta_tiempo_horas = 0.0
+            delta_tiempo_pct = 0.0
+            delta_sla_pct = 0.0
+            estado = "BASE"
+            diagnostico = "Mes inicial de referencia operativa."
+        else:
+            prev = meses_data[i-1]
+            delta_tiempo_horas = round(t_prom - prev['tiempo_promedio_horas'], 2)
+            delta_tiempo_pct = round(((t_prom - prev['tiempo_promedio_horas']) / prev['tiempo_promedio_horas']) * 100, 1) if prev['tiempo_promedio_horas'] > 0 else 0.0
+            delta_sla_pct = round(pct_sla - prev['pct_cumplimiento_sla'], 1)
+            
+            if delta_tiempo_horas < -0.5 or delta_sla_pct > 2.0:
+                estado = "MEJORA"
+                diagnostico = f"Mejora de eficiencia: ciclo reducido en {abs(delta_tiempo_horas)}h ({abs(delta_tiempo_pct):.1f}%) con variación de SLA de {delta_sla_pct:+.1f}%."
+            elif delta_tiempo_horas > 0.5 or delta_sla_pct < -2.0:
+                estado = "DETERIORO"
+                diagnostico = f"Alerta de retraso: ciclo aumentó en +{delta_tiempo_horas}h (+{delta_tiempo_pct:.1f}%) y el SLA varió {delta_sla_pct:+.1f}%."
+            else:
+                estado = "ESTABLE"
+                diagnostico = f"Operación estable: variación marginal de ciclo ({delta_tiempo_horas:+.1f}h)."
+                
+        meses_data.append({
+            "mes_key": m_key,
+            "mes_nombre": nombre_mes,
+            "total_casos": total_casos,
+            "tiempo_promedio_horas": t_prom,
+            "tiempo_mediano_horas": t_med,
+            "casos_retrasados": retrasados,
+            "casos_a_tiempo": a_tiempo,
+            "pct_cumplimiento_sla": pct_sla,
+            "costo_promedio": costo_prom,
+            "delta_tiempo_horas": delta_tiempo_horas,
+            "delta_tiempo_pct": delta_tiempo_pct,
+            "delta_sla_pct": delta_sla_pct,
+            "estado": estado,
+            "diagnostico": diagnostico
+        })
+        
+    primer_mes = meses_data[0] if meses_data else None
+    ultimo_mes = meses_data[-1] if meses_data else None
+    
+    if primer_mes and ultimo_mes and len(meses_data) > 1:
+        mejora_global_tiempo_pct = round(((ultimo_mes['tiempo_promedio_horas'] - primer_mes['tiempo_promedio_horas']) / primer_mes['tiempo_promedio_horas']) * 100, 1) if primer_mes['tiempo_promedio_horas'] > 0 else 0.0
+        mejora_global_sla_pct = round(ultimo_mes['pct_cumplimiento_sla'] - primer_mes['pct_cumplimiento_sla'], 1)
+        
+        if mejora_global_tiempo_pct < -2.0:
+            tendencia = "MEJORA CONTINUA"
+            resumen_texto = f"El proceso muestra una clara optimización acumulada del {abs(mejora_global_tiempo_pct)}% en reducción de tiempos de ciclo entre {primer_mes['mes_nombre']} y {ultimo_mes['mes_nombre']}."
+        elif mejora_global_tiempo_pct > 2.0:
+            tendencia = "REQUIERE INTERVENCIÓN"
+            resumen_texto = f"Se detecta un incremento general en los tiempos de ciclo (+{mejora_global_tiempo_pct}%). Se recomienda revisar cuellos de botella."
+        else:
+            tendencia = "ESTABLE"
+            resumen_texto = f"El proceso mantiene tiempos de ciclo estables a lo largo del periodo ({primer_mes['mes_nombre']} - {ultimo_mes['mes_nombre']})."
+    else:
+        mejora_global_tiempo_pct = 0.0
+        mejora_global_sla_pct = 0.0
+        tendencia = "UN SOLO PERIODO"
+        resumen_texto = "Se cuenta con un solo mes registrado; se requieren más periodos para trazar la tendencia acumulada."
+        
+    return {
+        "meses": meses_data,
+        "meta_sla_horas": meta_horas,
+        "resumen_global": {
+            "total_meses": len(meses_data),
+            "mes_inicio": primer_mes['mes_nombre'] if primer_mes else "",
+            "mes_fin": ultimo_mes['mes_nombre'] if ultimo_mes else "",
+            "mejora_global_tiempo_pct": mejora_global_tiempo_pct,
+            "mejora_global_sla_pct": mejora_global_sla_pct,
+            "tendencia_general": tendencia,
+            "resumen_texto": resumen_texto
+        }
+    }

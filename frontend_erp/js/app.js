@@ -1,6 +1,8 @@
+import { icon } from './icons.js';
 import { renderLogin } from './components/login.js';
 import { renderLotes } from './components/lotes.js';
 import { renderEventos } from './components/eventos.js';
+import { renderProveedores } from './components/proveedores.js';
 
 const state = {
     currentView: 'login',
@@ -12,16 +14,19 @@ export function showToast(message, type = 'success') {
 
     const toast = document.createElement('div');
     toast.className = `alert-toast alert-toast-${type}`;
+    
+    const iconName = type === 'success' ? 'check-circle' : type === 'error' ? 'alert-triangle' : 'info';
     toast.innerHTML = `
+        ${icon(iconName, { size: 18 })}
         <span>${message}</span>
-        <button class="alert-toast-close">&times;</button>
+        <button class="alert-toast-close" aria-label="Cerrar">&times;</button>
     `;
 
     container.appendChild(toast);
 
     const timer = setTimeout(() => {
         toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
+        setTimeout(() => toast.remove(), 250);
     }, 4000);
 
     toast.querySelector('.alert-toast-close').addEventListener('click', () => {
@@ -57,15 +62,38 @@ export async function navigateTo(viewName) {
     appElement.innerHTML = `
         <header class="navbar">
             <div class="navbar-brand">
-                <span class="navbar-logo">📦 Valer's ERP</span>
+                <div class="navbar-logo">
+                    <span class="brand-icon-box">
+                        ${icon('package', { size: 18 })}
+                    </span>
+                    <span>Valer's ERP</span>
+                </div>
+                <span class="navbar-tag">Inventarios</span>
             </div>
             <div class="navbar-menu">
-                <button class="nav-link ${viewName === 'lotes' ? 'active' : ''}" id="nav-lotes">📦 Lotes</button>
-                <button class="nav-link ${viewName === 'eventos' ? 'active' : ''}" id="nav-eventos">🔄 Eventos</button>
+                <button class="nav-link ${viewName === 'lotes' ? 'active' : ''}" id="nav-lotes">
+                    ${icon('package', { size: 16 })}
+                    <span>Lotes</span>
+                </button>
+                <button class="nav-link ${viewName === 'proveedores' ? 'active' : ''}" id="nav-proveedores">
+                    ${icon('factory', { size: 16 })}
+                    <span>Proveedores</span>
+                </button>
+                <button class="nav-link ${viewName === 'eventos' ? 'active' : ''}" id="nav-eventos">
+                    ${icon('refresh', { size: 16 })}
+                    <span>Eventos</span>
+                </button>
             </div>
             <div class="navbar-user">
-                <span>👤 Usuario: <strong>${usuario}</strong> (${rol})</span>
-                <button class="btn btn-secondary" id="nav-logout" style="padding: 0.35rem 0.75rem; font-size: 0.85rem; border: 1px solid rgba(239, 68, 68, 0.2); color: var(--error);">🚪 Salir</button>
+                <div class="user-pill">
+                    ${icon('user', { size: 14, color: '#94a3b8' })}
+                    <span>${usuario}</span>
+                    <span class="user-role-badge">${rol}</span>
+                </div>
+                <button class="btn btn-ghost-danger" id="nav-logout" title="Cerrar Sesión">
+                    ${icon('log-out', { size: 14 })}
+                    <span>Salir</span>
+                </button>
             </div>
         </header>
         <div id="erp-content" class="container"></div>
@@ -74,6 +102,7 @@ export async function navigateTo(viewName) {
     const erpContent = document.getElementById('erp-content');
 
     document.getElementById('nav-lotes').addEventListener('click', () => navigateTo('lotes'));
+    document.getElementById('nav-proveedores').addEventListener('click', () => navigateTo('proveedores'));
     document.getElementById('nav-eventos').addEventListener('click', () => navigateTo('eventos'));
     document.getElementById('nav-logout').addEventListener('click', () => {
         sessionStorage.clear();
@@ -82,6 +111,8 @@ export async function navigateTo(viewName) {
 
     if (viewName === 'lotes') {
         await renderLotes(erpContent, showToast);
+    } else if (viewName === 'proveedores') {
+        await renderProveedores(erpContent, showToast);
     } else if (viewName === 'eventos') {
         await renderEventos(erpContent, showToast);
     }

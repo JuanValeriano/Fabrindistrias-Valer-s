@@ -1,9 +1,11 @@
 import { api } from './api.js';
+import { icon } from './icons.js';
 import { renderLogin } from './components/login.js';
 import { renderSidebar } from './components/sidebar.js';
 import { renderProfile } from './components/profile.js';
 import { renderAdminPanel } from './components/adminPanel.js';
 import { renderDashboard } from './components/dashboard.js';
+import { renderMonthlyComparison } from './components/monthlyComparison.js';
 
 const state = {
     currentView: 'login',
@@ -20,22 +22,34 @@ export function showToast(message, type = 'success') {
 
     const toast = document.createElement('div');
     toast.className = `alert-toast alert-toast-${type}`;
+    const iconName = type === 'success' ? 'check-circle' : type === 'error' ? 'alert-triangle' : 'info';
+
     toast.innerHTML = `
+        ${icon(iconName, { size: 18 })}
         <span>${message}</span>
-        <button class="alert-toast-close">&times;</button>
+        <button class="alert-toast-close" aria-label="Cerrar">&times;</button>
     `;
 
     container.appendChild(toast);
 
     const timer = setTimeout(() => {
         toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
+        setTimeout(() => toast.remove(), 250);
     }, 4000);
 
     toast.querySelector('.alert-toast-close').addEventListener('click', () => {
         clearTimeout(timer);
         toast.remove();
     });
+}
+
+function normalizeView(view) {
+    if (!view) return 'history';
+    if (view.includes('Historial') || view === 'history') return 'history';
+    if (view.includes('Comparativa') || view === 'monthly') return 'monthly';
+    if (view.includes('Administrador') || view === 'admin') return 'admin';
+    if (view.includes('Perfil') || view === 'profile') return 'profile';
+    return view;
 }
 
 export async function navigateTo(viewName) {
@@ -49,12 +63,13 @@ export async function navigateTo(viewName) {
     }
 
     if (viewName === 'login' && isLoggedIn) {
-        viewName = '📜 Historial de Análisis';
+        viewName = 'history';
     }
 
-    state.currentView = viewName;
+    const normalized = normalizeView(viewName);
+    state.currentView = normalized;
 
-    if (viewName === 'login') {
+    if (normalized === 'login') {
         renderLogin(appElement, navigateTo, showToast);
         return;
     }
@@ -71,25 +86,32 @@ export async function navigateTo(viewName) {
 
     updateSidebar(sidebarContainer);
 
-    if (viewName === '📊 Nuevo Análisis') {
-        navigateTo('📜 Historial de Análisis');
-        return;
-    } else if (viewName === '📜 Historial de Análisis') {
+    if (normalized === 'history') {
         if (state.id_ejecucion && state.analysisData) {
             renderDashboard(mainViewContainer, state.analysisData, state.id_ejecucion, state.currentFilters, showToast);
         } else {
             mainViewContainer.innerHTML = `
-                <h1>📜 Historial de Análisis</h1>
-                <p class="subtitle">Consulta modelos de procesos generados anteriormente.</p>
-                <div class="alert alert-info" style="margin-top: 2rem;">
-                    <h4>👋 Selecciona un análisis histórico</h4>
-                    <p>Busca en el menú desplegable del panel lateral uno de los análisis previamente inyectados en la base de datos de PostgreSQL y haz clic en "Cargar Análisis" para cargar las variantes e indicadores de eficiencia.</p>
+                <div>
+                    <h1>
+                        ${icon('history', { size: 24, color: '#818cf8' })}
+                        <span>Historial de Análisis</span>
+                    </h1>
+                    <p class="subtitle">Consulta modelos de procesos generados anteriormente.</p>
+                </div>
+                <div class="alert alert-info" style="margin-top: 1.5rem;">
+                    <h4>
+                        ${icon('info', { size: 16, color: '#38bdf8' })}
+                        <span>Selecciona un análisis histórico</span>
+                    </h4>
+                    <p>Busca en el menú del panel lateral un análisis registrado en PostgreSQL y presiona "Cargar Análisis" para visualizar el mapa de variantes y métricas de desempeño.</p>
                 </div>
             `;
         }
-    } else if (viewName === '⚙️ Panel de Administrador') {
+    } else if (normalized === 'monthly') {
+        await renderMonthlyComparison(mainViewContainer, showToast);
+    } else if (normalized === 'admin') {
         await renderAdminPanel(mainViewContainer, showToast);
-    } else if (viewName === '👤 Mi Perfil') {
+    } else if (normalized === 'profile') {
         renderProfile(mainViewContainer, showToast);
     }
 }
@@ -129,9 +151,8 @@ async function onAnalysisLoadSuccess(id_ejecucion) {
             emps_seleccionados: data.metadata.empleados
         };
 
-        showToast('¡Análisis cargado correctamente!', 'success');
-
-        navigateTo(state.currentView);
+        showToast('Análisis cargado correctamente.', 'success');
+        navigateTo('history');
 
     } catch (error) {
         showToast(`Error al consultar datos del análisis: ${error.message}`, 'error');
@@ -155,8 +176,7 @@ async function onApplyFilters(newFilters) {
         state.currentFilters = newFilters;
 
         showToast('Filtros aplicados correctamente.', 'success');
-
-        navigateTo(state.currentView);
+        navigateTo('history');
 
     } catch (error) {
         showToast(`Error al aplicar filtros: ${error.message}`, 'error');
@@ -167,7 +187,7 @@ async function onApplyFilters(newFilters) {
 window.addEventListener('DOMContentLoaded', () => {
     const isLoggedIn = sessionStorage.getItem('logeado') === 'true';
     if (isLoggedIn) {
-        navigateTo('📜 Historial de Análisis');
+        navigateTo('history');
     } else {
         navigateTo('login');
     }
