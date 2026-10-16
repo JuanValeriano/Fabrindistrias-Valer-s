@@ -83,6 +83,11 @@ class ExportRequest(BaseModel):
 def login(req: LoginRequest):
     exito, rol, mensaje = database_api.verificar_login(req.usuario, req.password, req.token)
     if exito:
+        if rol != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="Acceso denegado: El sistema de Minería de Procesos es exclusivo para administradores. Tu rol asignado ('usuario') solo tiene acceso al sistema ERP."
+            )
         return {"success": True, "usuario": req.usuario, "rol": rol}
     raise HTTPException(status_code=401, detail=mensaje)
 

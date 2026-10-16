@@ -25,6 +25,13 @@ def test_login_success():
         assert response.json() == {"success": True, "usuario": "admin", "rol": "admin"}
         mock_login.assert_called_once_with("admin", "correct_password", "123456")
 
+def test_login_denied_for_regular_user():
+    with patch("BACKEND.database_api.verificar_login", return_value=(True, "usuario", "Autenticación exitosa")):
+        payload = {"usuario": "operario1", "password": "correct_password", "token": "123456"}
+        response = client.post("/api/auth/login", json=payload)
+        assert response.status_code == 403
+        assert "ERP" in response.json()["detail"]
+
 def test_login_failure():
     with patch("BACKEND.database_api.verificar_login", return_value=(False, None, "Usuario o contraseña incorrectos")) as mock_login:
         payload = {"usuario": "admin", "password": "wrong_password", "token": "123456"}
