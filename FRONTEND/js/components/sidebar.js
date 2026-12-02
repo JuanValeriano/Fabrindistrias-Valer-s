@@ -61,6 +61,19 @@ export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess
             <div class="filter-section">
                 <div class="filter-group">
                     <label style="display: flex; align-items: center; gap: 0.4rem;">
+                        ${icon('upload', { size: 15, color: '#34d399' })}
+                        <span>Importar Archivo (.xlsx / .csv)</span>
+                    </label>
+                    <input type="file" id="input-upload-file" accept=".csv,.xlsx,.xls" class="form-control" style="font-size: 0.82rem; padding: 0.4rem;">
+                </div>
+                <button class="btn btn-primary btn-block" id="btn-upload-file" disabled style="margin-bottom: 0.4rem;">
+                    ${icon('upload', { size: 16 })}
+                    <span>Subir y Analizar</span>
+                </button>
+                <div id="upload-status-msg" style="font-size: 0.78rem; margin-bottom: 0.85rem; display: none;"></div>
+
+                <div class="filter-group">
+                    <label style="display: flex; align-items: center; gap: 0.4rem;">
                         ${icon('download', { size: 15, color: '#818cf8' })}
                         <span>Cargar Histórico</span>
                     </label>
@@ -68,7 +81,7 @@ export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess
                         <option value="">Cargando historial...</option>
                     </select>
                 </div>
-                <button class="btn btn-primary btn-block" id="btn-load-history" disabled>
+                <button class="btn btn-secondary btn-block" id="btn-load-history" disabled>
                     ${icon('activity', { size: 16 })}
                     <span>Cargar Análisis</span>
                 </button>
@@ -151,6 +164,47 @@ export function renderSidebar(container, activeMenu, navigateTo, onUploadSuccess
     }
 
     if (normalizedActive === 'history') {
+        const inputUpload = document.getElementById('input-upload-file');
+        const btnUpload = document.getElementById('btn-upload-file');
+        const uploadStatus = document.getElementById('upload-status-msg');
+
+        if (inputUpload && btnUpload) {
+            inputUpload.addEventListener('change', () => {
+                btnUpload.disabled = !(inputUpload.files && inputUpload.files.length > 0);
+                if (uploadStatus) uploadStatus.style.display = 'none';
+            });
+
+            btnUpload.addEventListener('click', async () => {
+                const file = inputUpload.files && inputUpload.files[0];
+                if (!file) return;
+                const originalHtml = btnUpload.innerHTML;
+                btnUpload.disabled = true;
+                btnUpload.innerHTML = `<span>Subiendo...</span>`;
+                if (uploadStatus) uploadStatus.style.display = 'none';
+
+                try {
+                    const res = await api.uploadFile(file);
+                    if (res && res.id_ejecucion) {
+                        if (uploadStatus) {
+                            uploadStatus.style.display = 'block';
+                            uploadStatus.style.color = '#34d399';
+                            uploadStatus.textContent = 'Archivo procesado. Cargando análisis...';
+                        }
+                        onUploadSuccess(res.id_ejecucion);
+                    }
+                } catch (err) {
+                    if (uploadStatus) {
+                        uploadStatus.style.display = 'block';
+                        uploadStatus.style.color = '#f87171';
+                        uploadStatus.textContent = err.message || 'Error al subir archivo';
+                    }
+                } finally {
+                    btnUpload.disabled = false;
+                    btnUpload.innerHTML = originalHtml;
+                }
+            });
+        }
+
         const selectHist = document.getElementById('select-history-analysis');
         const loadBtn = document.getElementById('btn-load-history');
 

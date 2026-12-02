@@ -162,22 +162,42 @@ def update_meta(req: SLAConfigRequest):
 
 @app.post("/api/analysis/upload")
 async def upload_analysis(file: UploadFile = File(...)):
-    filename = file.filename
+    filename = file.filename or ""
+    ext = os.path.splitext(filename.lower())[1]
     try:
         contents = await file.read()
-        import io
-        if filename.endswith('.csv'):
-            try:
-                df = pd.read_csv(io.BytesIO(contents), encoding='utf-8')
-            except UnicodeDecodeError:
-                df = pd.read_csv(io.BytesIO(contents), encoding='latin-1')
-        elif filename.endswith(('.xls', '.xlsx')):
-            df = pd.read_excel(io.BytesIO(contents))
+        if ext == '.csv':
+            df = None
+            for enc in ('utf-8-sig', 'utf-8', 'latin-1'):
+                try:
+                    df = pd.read_csv(io.BytesIO(contents), encoding=enc, sep=None, engine='python')
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if df is None:
+                raise ValueError("No se pudo decodificar el archivo CSV.")
+        elif ext in ('.xls', '.xlsx'):
+            df = pd.read_excel(io.BytesIO(contents), engine='openpyxl' if ext == '.xlsx' else None)
         else:
-            raise HTTPException(status_code=400, detail="Formato de archivo no soportado (solo CSV o Excel).")
+            raise HTTPException(status_code=400, detail="Formato de archivo no soportado (solo .csv o .xlsx).")
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error al leer el archivo: {e}")
-        
+
+    if df.empty:
+        raise HTTPException(status_code=400, detail="El archivo está vacío.")
+
+    cols_lower = {str(c).strip().lower() for c in df.columns}
+    has_case = 'id_caso' in cols_lower
+    has_act = 'actividad' in cols_lower
+    has_time = 'timestamp' in cols_lower or 'fecha_hora' in cols_lower
+    if not (has_case and has_act and has_time):
+        raise HTTPException(
+            status_code=400,
+            detail="El archivo debe incluir al menos las columnas: ID_Caso, Actividad y Timestamp (o Fecha_Hora)."
+        )
+
     try:
         id_ejec, nom_analisis = database_api.guardar_nuevo_analisis(df, filename)
     except Exception as e:

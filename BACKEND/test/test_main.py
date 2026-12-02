@@ -377,4 +377,32 @@ def test_calcular_metricas_avanzadas():
     assert res["sistema_vs_manual"]["total_lotes_evaluados"] == 2
     assert len(res["sistema_vs_manual"]["comparativa"]) == 5
 
+def test_upload_csv_and_xlsx():
+    import io
+    df = pd.DataFrame([
+        {"ID_Caso": "C1", "Actividad": "Recepción", "Timestamp": "2026-11-01 08:00:00"}
+    ])
+
+    csv_buf = io.BytesIO()
+    df.to_csv(csv_buf, index=False)
+    csv_buf.seek(0)
+
+    xlsx_buf = io.BytesIO()
+    df.to_excel(xlsx_buf, index=False, engine="openpyxl")
+    xlsx_buf.seek(0)
+
+    with patch("BACKEND.database_api.guardar_nuevo_analisis", return_value=("EXEC_TEST_1", "Análisis test")) as mock_save:
+        r_csv = client.post("/api/analysis/upload", files={"file": ("prueba.csv", csv_buf, "text/csv")})
+        assert r_csv.status_code == 200
+        assert r_csv.json()["id_ejecucion"] == "EXEC_TEST_1"
+
+        r_xlsx = client.post(
+            "/api/analysis/upload",
+            files={"file": ("prueba.xlsx", xlsx_buf, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+        )
+        assert r_xlsx.status_code == 200
+        assert r_xlsx.json()["id_ejecucion"] == "EXEC_TEST_1"
+        assert mock_save.call_count == 2
+
+
 

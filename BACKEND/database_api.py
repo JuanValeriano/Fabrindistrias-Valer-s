@@ -437,7 +437,7 @@ def guardar_nuevo_analisis(df, nombre_archivo):
     df_temp = df.copy()
     cols_map = {}
     for c in df_temp.columns:
-        c_low = c.lower()
+        c_low = str(c).strip().lower()
         if c_low == 'id_caso': cols_map[c] = 'id_caso'
         elif c_low == 'actividad': cols_map[c] = 'actividad'
         elif c_low == 'timestamp': cols_map[c] = 'timestamp'
