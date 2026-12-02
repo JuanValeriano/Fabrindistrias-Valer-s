@@ -7,6 +7,9 @@ import { renderTabVariants } from './tabVariants.js';
 import { renderTabSLA } from './tabSLA.js';
 import { renderTabHandover } from './tabHandover.js';
 import { renderTabRawData } from './tabRawData.js';
+import { renderTabQualityLogistics } from './tabQualityLogistics.js';
+import { renderTabEconomicsMaterials } from './tabEconomicsMaterials.js';
+import { renderTabSystemVsManual } from './tabSystemVsManual.js';
 
 export function parseMarkdown(text) {
     if (!text) return '';
@@ -165,6 +168,18 @@ export function renderDashboard(container, data, id_ejecucion, currentFilters, s
                 ${icon('clock', { size: 16 })}
                 <span>Tiempos de Ciclo y SLA</span>
             </button>
+            <button class="tab-btn" data-tab="tab-quality-logistics">
+                ${icon('shield-check', { size: 16 })}
+                <span>Calidad e Inventarios</span>
+            </button>
+            <button class="tab-btn" data-tab="tab-economics-materials">
+                ${icon('dollar', { size: 16 })}
+                <span>Costos y Materiales</span>
+            </button>
+            <button class="tab-btn" data-tab="tab-system-vs-manual">
+                ${icon('trending-up', { size: 16 })}
+                <span>Sistema vs. Manual</span>
+            </button>
             <button class="tab-btn" data-tab="tab-handover">
                 ${icon('users', { size: 16 })}
                 <span>Matriz de Traspaso (SNA)</span>
@@ -180,6 +195,9 @@ export function renderDashboard(container, data, id_ejecucion, currentFilters, s
         <div class="tab-panel" id="tab-stats"></div>
         <div class="tab-panel" id="tab-variants"></div>
         <div class="tab-panel" id="tab-sla"></div>
+        <div class="tab-panel" id="tab-quality-logistics"></div>
+        <div class="tab-panel" id="tab-economics-materials"></div>
+        <div class="tab-panel" id="tab-system-vs-manual"></div>
         <div class="tab-panel" id="tab-handover"></div>
         <div class="tab-panel" id="tab-raw-data"></div>
     `;
@@ -277,6 +295,9 @@ export function renderDashboard(container, data, id_ejecucion, currentFilters, s
     renderTabStats(document.getElementById('tab-stats'), data, showToast);
     renderTabVariants(document.getElementById('tab-variants'), data);
     renderTabSLA(document.getElementById('tab-sla'), data);
+    renderTabQualityLogistics(document.getElementById('tab-quality-logistics'), data);
+    renderTabEconomicsMaterials(document.getElementById('tab-economics-materials'), data);
+    renderTabSystemVsManual(document.getElementById('tab-system-vs-manual'), data);
     renderTabHandover(document.getElementById('tab-handover'), data);
     renderTabRawData(document.getElementById('tab-raw-data'), data);
 }

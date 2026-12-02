@@ -166,5 +166,29 @@ export const api = {
             ? `/api/analytics/monthly-comparison?id_ejecucion=${encodeURIComponent(id_ejecucion)}`
             : '/api/analytics/monthly-comparison';
         return request(url);
+    },
+
+    downloadBackup: async (tipo = 'completo') => {
+        const usuario = sessionStorage.getItem('usuario_actual') || 'admin';
+        const url = `${API_BASE_URL}/api/admin/backup/download?tipo=${encodeURIComponent(tipo)}&usuario=${encodeURIComponent(usuario)}`;
+        const response = await fetch(url);
+        if (!response.ok) {
+            const err = await response.json().catch(() => ({ detail: 'Error al generar la copia de seguridad' }));
+            throw new Error(err.detail || 'Error al descargar el backup');
+        }
+        const blob = await response.blob();
+        let filename = `backup_valers_${tipo}.sql`;
+        const disp = response.headers.get('Content-Disposition');
+        if (disp && disp.includes('filename=')) {
+            filename = disp.split('filename=')[1].replace(/["']/g, '').trim();
+        }
+        const link = document.createElement('a');
+        link.href = window.URL.createObjectURL(blob);
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(link.href);
+        return filename;
     }
 };

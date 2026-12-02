@@ -47,6 +47,7 @@ function normalizeView(view) {
     if (!view) return 'history';
     if (view.includes('Historial') || view === 'history') return 'history';
     if (view.includes('Comparativa') || view === 'monthly') return 'monthly';
+    if (view.includes('Backup') || view.includes('backup') || view.includes('respaldo')) return 'backup';
     if (view.includes('Administrador') || view === 'admin') return 'admin';
     if (view.includes('Perfil') || view === 'profile') return 'profile';
     return view;
@@ -55,8 +56,13 @@ function normalizeView(view) {
 export async function navigateTo(viewName) {
     const appElement = document.getElementById('app');
     const isLoggedIn = sessionStorage.getItem('logeado') === 'true';
+    const userRole = sessionStorage.getItem('rol');
 
-    if (viewName !== 'login' && !isLoggedIn) {
+    if (viewName !== 'login' && (!isLoggedIn || userRole !== 'admin')) {
+        if (isLoggedIn && userRole !== 'admin') {
+            sessionStorage.clear();
+            showToast('Acceso no autorizado: Solo los administradores pueden ingresar a Minería de Procesos.', 'error');
+        }
         state.currentView = 'login';
         renderLogin(appElement, navigateTo, showToast);
         return;
@@ -110,7 +116,7 @@ export async function navigateTo(viewName) {
     } else if (normalized === 'monthly') {
         await renderMonthlyComparison(mainViewContainer, showToast);
     } else if (normalized === 'admin') {
-        await renderAdminPanel(mainViewContainer, showToast);
+        await renderAdminPanel(mainViewContainer, showToast, 'usuarios');
     } else if (normalized === 'profile') {
         renderProfile(mainViewContainer, showToast);
     }

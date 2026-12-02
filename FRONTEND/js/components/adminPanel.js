@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 
-export async function renderAdminPanel(container, showToast) {
+export async function renderAdminPanel(container, showToast, initialTab = 'usuarios') {
     container.innerHTML = `
         <div style="margin-bottom: 1.5rem;">
             <h1 style="display: flex; align-items: center; gap: 0.6rem;">
@@ -19,6 +19,10 @@ export async function renderAdminPanel(container, showToast) {
             <button class="tab-btn" id="btn-tab-sla" style="display: inline-flex; align-items: center; gap: 0.4rem;">
                 ${icon('clock', { size: 16 })}
                 <span>Configuración de Alertas (SLA)</span>
+            </button>
+            <button class="tab-btn" id="btn-tab-backup" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                ${icon('database', { size: 16 })}
+                <span>Copia de Seguridad</span>
             </button>
         </div>
         
@@ -95,6 +99,36 @@ export async function renderAdminPanel(container, showToast) {
             </div>
         </div>
 
+        <div id="admin-tab-content-backup" class="admin-tab-content" style="display: none;">
+            <div class="card" style="max-width: 650px;">
+                <h3 style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
+                    ${icon('database', { size: 18, color: '#818cf8' })}
+                    <span>Copia de Seguridad</span>
+                </h3>
+                <p class="subtitle" style="margin-bottom: 1.25rem; font-size: 0.85rem;">
+                    Descarga directamente un archivo SQL ejecutable a tu equipo local.
+                </p>
+
+                <div class="form-group" style="margin-bottom: 1.25rem;">
+                    <label for="backup-scope-select" style="font-weight: 600; margin-bottom: 0.4rem; display: block;">Alcance del Respaldo:</label>
+                    <select id="backup-scope-select" class="form-control">
+                        <option value="completo">Respaldo Integral Completo (Catálogos Maestros + Lotes + Trazabilidad)</option>
+                        <option value="transaccional">Solo Datos Transaccionales (Lotes de producción y Eventos)</option>
+                        <option value="catalogos">Solo Catálogos Maestros (Proveedores, Insumos, Empleados, Usuarios)</option>
+                    </select>
+                </div>
+
+                <div style="background: rgba(99, 102, 241, 0.08); border-left: 3px solid #818cf8; padding: 0.85rem 1rem; border-radius: 6px; margin-bottom: 1.25rem; font-size: 0.82rem; color: var(--text-muted); line-height: 1.45;">
+                    El archivo .sql se guarda en la carpeta de descargas de este equipo
+                </div>
+
+                <button type="button" id="btn-download-backup" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 0.5rem; width: 100%; justify-content: center; padding: 0.75rem 1rem;">
+                    ${icon('download', { size: 18 })}
+                    <span>Generar y Descargar Backup Local (.sql)</span>
+                </button>
+            </div>
+        </div>
+
         <!-- Modal Admin 2FA Viewer -->
         <div id="modal-admin-2fa" class="modal-overlay" style="display: none;">
             <div class="modal-content-card">
@@ -131,23 +165,76 @@ export async function renderAdminPanel(container, showToast) {
 
     const btnUsuarios = document.getElementById('btn-tab-usuarios');
     const btnSLA = document.getElementById('btn-tab-sla');
+    const btnBackup = document.getElementById('btn-tab-backup');
     const contentUsuarios = document.getElementById('admin-tab-content-usuarios');
     const contentSLA = document.getElementById('admin-tab-content-sla');
+    const contentBackup = document.getElementById('admin-tab-content-backup');
 
     btnUsuarios.addEventListener('click', () => {
         btnUsuarios.classList.add('active');
         btnSLA.classList.remove('active');
+        btnBackup.classList.remove('active');
         contentUsuarios.style.display = 'block';
         contentSLA.style.display = 'none';
+        contentBackup.style.display = 'none';
     });
 
     btnSLA.addEventListener('click', async () => {
         btnSLA.classList.add('active');
         btnUsuarios.classList.remove('active');
+        btnBackup.classList.remove('active');
         contentSLA.style.display = 'block';
         contentUsuarios.style.display = 'none';
+        contentBackup.style.display = 'none';
         await loadSlaConfig();
     });
+
+    btnBackup.addEventListener('click', () => {
+        btnBackup.classList.add('active');
+        btnUsuarios.classList.remove('active');
+        btnSLA.classList.remove('active');
+        contentBackup.style.display = 'block';
+        contentUsuarios.style.display = 'none';
+        contentSLA.style.display = 'none';
+    });
+
+    if (initialTab === 'backup') {
+        btnBackup.classList.add('active');
+        btnUsuarios.classList.remove('active');
+        btnSLA.classList.remove('active');
+        contentBackup.style.display = 'block';
+        contentUsuarios.style.display = 'none';
+        contentSLA.style.display = 'none';
+    } else if (initialTab === 'sla') {
+        btnSLA.classList.add('active');
+        btnUsuarios.classList.remove('active');
+        btnBackup.classList.remove('active');
+        contentSLA.style.display = 'block';
+        contentUsuarios.style.display = 'none';
+        contentBackup.style.display = 'none';
+    }
+
+    const btnDownloadBackup = document.getElementById('btn-download-backup');
+    const backupScopeSelect = document.getElementById('backup-scope-select');
+
+    if (btnDownloadBackup) {
+        btnDownloadBackup.addEventListener('click', async () => {
+            const scope = backupScopeSelect.value;
+            const originalText = btnDownloadBackup.innerHTML;
+            btnDownloadBackup.disabled = true;
+            btnDownloadBackup.innerHTML = `<span>Generando volcado SQL en memoria...</span>`;
+            try {
+                const filename = await api.downloadBackup(scope);
+                showToast(`Copia de seguridad descargada exitosamente: ${filename}`, 'success');
+            } catch (err) {
+                console.error('Error al descargar backup:', err);
+                showToast(err.message || 'Error al generar la copia de seguridad', 'error');
+            } finally {
+                btnDownloadBackup.disabled = false;
+                btnDownloadBackup.innerHTML = originalText;
+            }
+        });
+    }
 
     const usersContainer = document.getElementById('users-list-container');
     const currentUser = sessionStorage.getItem('usuario_actual');

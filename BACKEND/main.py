@@ -414,6 +414,8 @@ def query_analysis(id_ejecucion: str, filters: FilterRequest):
         slowest_cases=slowest_cases
     )
 
+    metricas_avanzadas = miner_api.calcular_metricas_avanzadas(df_vista, meta_horas)
+
     return {
         "empty": False,
         "metadata": {
@@ -445,7 +447,8 @@ def query_analysis(id_ejecucion: str, filters: FilterRequest):
         "emp_counts": emp_counts_dict,
         "time_counts": time_counts_dict,
         "picos_trabajo": picos_trabajo_str,
-        "interpretaciones": interpretaciones
+        "interpretaciones": interpretaciones,
+        "metricas_avanzadas": metricas_avanzadas
     }
 
 @app.get("/api/analysis/graph/{id_ejecucion}")
@@ -752,3 +755,37 @@ def export_analysis(id_ejecucion: str, req: ExportRequest):
         media_type=media_type,
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )
+
+@app.get("/api/admin/backup/download")
+def download_database_backup(tipo: Optional[str] = "completo", usuario: Optional[str] = "admin"):
+    """
+    Endpoint exclusivo para Administradores de Valer's PM.
+    Permite descargar directamente a la estacion de trabajo local del administrador
+    un volcado SQL integro de la base de datos (Catálogos, Transacciones o Completo),
+    garantizando continuidad operativa y costo de almacenamiento externo $0 OPEX.
+    """
+    with database_api.engine.connect() as conn:
+        res = conn.execute(
+            database_api.text("SELECT rol FROM usuarios WHERE usuario = :u"),
+            {"u": usuario}
+        ).fetchone()
+        if not res or res[0] != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="Acceso denegado: La descarga de copias de seguridad es una función exclusiva para administradores."
+            )
+            
+    tipo_normalizado = tipo.lower() if tipo in ["completo", "catalogos", "transaccional"] else "completo"
+    sql_bytes = database_api.generar_backup_sql(tipo=tipo_normalizado)
+    ts_str = pd.Timestamp.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"backup_valers_{tipo_normalizado}_{ts_str}.sql"
+    
+    return StreamingResponse(
+        io.BytesIO(sql_bytes),
+        media_type="application/sql",
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "Access-Control-Expose-Headers": "Content-Disposition"
+        }
+    )
+

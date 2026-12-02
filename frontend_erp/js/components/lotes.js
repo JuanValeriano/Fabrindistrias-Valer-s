@@ -194,7 +194,6 @@ export async function renderLotes(container, showToast) {
     const selectedProvName = document.getElementById('selected-prov-name');
     const btnQuickViewProv = document.getElementById('btn-quick-view-prov');
 
-    // Modal elements
     const modalProv = document.getElementById('modal-lote-prov');
     const modalProvTitle = document.getElementById('modal-lote-prov-title');
     const modalProvMeta = document.getElementById('modal-lote-prov-meta');
@@ -223,7 +222,6 @@ export async function renderLotes(container, showToast) {
         catalogsData = catalogs;
         materialesProveedoresList = matProvs || [];
 
-        // Poblar Materiales
         catalogs.materiales.forEach(mat => {
             const opt = document.createElement('option');
             opt.value = mat.id;
@@ -231,7 +229,6 @@ export async function renderLotes(container, showToast) {
             selectMat.appendChild(opt);
         });
 
-        // Poblar Proveedores
         catalogs.proveedores.forEach(prov => {
             const opt = document.createElement('option');
             opt.value = prov.id;
@@ -248,7 +245,6 @@ export async function renderLotes(container, showToast) {
         showToast('Error al inicializar la pantalla de lotes: ' + error.message, 'error');
     }
 
-    // Interacción al seleccionar material
     selectMat.addEventListener('change', () => {
         const matId = parseInt(selectMat.value);
         if (!matId) {
@@ -362,15 +358,15 @@ export async function renderLotes(container, showToast) {
                         ${icon('history', { size: 14 })} Últimos lotes entregados:
                     </h4>
                     <div style="max-height:160px; overflow-y:auto; font-size:0.8rem;">
-                        ${data.lotes && data.lotes.length > 0 
-                            ? data.lotes.slice(0, 5).map(l => `
+                        ${data.lotes && data.lotes.length > 0
+                    ? data.lotes.slice(0, 5).map(l => `
                                 <div style="display:flex; justify-content:space-between; padding:0.3rem 0; border-bottom:1px solid rgba(255,255,255,0.03);">
                                     <span><strong>${l.id_caso}</strong>: ${l.material} (${l.cantidad} ${l.unidad_medida})</span>
                                     <span>S/. ${l.costo.toFixed(2)}</span>
                                 </div>
                             `).join('')
-                            : '<span style="color:var(--text-muted);">Sin lotes registrados.</span>'
-                        }
+                    : '<span style="color:var(--text-muted);">Sin lotes registrados.</span>'
+                }
                     </div>
                 </div>
             `;

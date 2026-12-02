@@ -257,6 +257,10 @@ export function renderLogin(container, navigateTo, showToast) {
         try {
             const data = await api.login(usuario, password, token);
             if (data.success) {
+                if (data.rol !== 'admin') {
+                    showToast('Acceso denegado: Minería de Procesos es exclusivo para administradores. Tu usuario solo tiene acceso al ERP.', 'error');
+                    return;
+                }
                 sessionStorage.setItem('logeado', 'true');
                 sessionStorage.setItem('usuario_actual', data.usuario);
                 sessionStorage.setItem('rol', data.rol);

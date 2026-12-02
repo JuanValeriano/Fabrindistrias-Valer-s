@@ -316,3 +316,65 @@ def test_monthly_comparison_success():
         assert data["success"] is True
         assert len(data["meses"]) == 1
         assert data["meses"][0]["mes_key"] == "2026-03"
+
+def test_download_database_backup_success():
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchone.return_value = ("admin",)
+    mock_engine = MagicMock()
+    mock_engine.connect.return_value.__enter__.return_value = mock_conn
+
+    with patch("BACKEND.database_api.engine", mock_engine), \
+         patch("BACKEND.database_api.generar_backup_sql", return_value=b"-- BACKEND DUMP"):
+        response = client.get("/api/admin/backup/download?tipo=completo&usuario=admin")
+        assert response.status_code == 200
+        assert "attachment" in response.headers["Content-Disposition"]
+        assert response.content == b"-- BACKEND DUMP"
+
+def test_download_database_backup_forbidden():
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchone.return_value = ("usuario",)
+    mock_engine = MagicMock()
+    mock_engine.connect.return_value.__enter__.return_value = mock_conn
+
+    with patch("BACKEND.database_api.engine", mock_engine):
+        response = client.get("/api/admin/backup/download?tipo=completo&usuario=operario1")
+        assert response.status_code == 403
+        assert "exclusiva para administradores" in response.json()["detail"]
+
+def test_calcular_metricas_avanzadas():
+    from BACKEND import miner_api
+    df = pd.DataFrame([
+        {
+            "id_caso": "L1", "actividad": "Recepción en Puerta", "timestamp": "2026-10-01 08:00:00",
+            "empleado": "Luis Gomez", "turno": "Mañana", "categoria_material": "Cueros",
+            "sku_descripcion": "Cuero Napa", "unidad_medida": "Decímetros", "cantidad": 100,
+            "proveedor": "Curtiduría A", "estado_calidad": "Aprobado", "costo_lote_soles": 5000.0,
+            "prioridad_produccion": "Normal"
+        },
+        {
+            "id_caso": "L1", "actividad": "Ubicación en Estante", "timestamp": "2026-10-01 12:00:00",
+            "empleado": "Carlos Ruiz", "turno": "Mañana", "categoria_material": "Cueros",
+            "sku_descripcion": "Cuero Napa", "unidad_medida": "Decímetros", "cantidad": 100,
+            "proveedor": "Curtiduría A", "estado_calidad": "Aprobado", "costo_lote_soles": 5000.0,
+            "prioridad_produccion": "Normal"
+        },
+        {
+            "id_caso": "L2", "actividad": "Recepción en Puerta", "timestamp": "2026-10-01 09:00:00",
+            "empleado": "Juan Perez", "turno": "Tarde", "categoria_material": "Suelas",
+            "sku_descripcion": "Taco 9cm", "unidad_medida": "Pares", "cantidad": 50,
+            "proveedor": "Suelas B", "estado_calidad": "Rechazado", "costo_lote_soles": 1000.0,
+            "prioridad_produccion": "Urgente"
+        }
+    ])
+    res = miner_api.calcular_metricas_avanzadas(df, meta_horas=48.0)
+    assert res["calidad"]["total_lotes"] == 2
+    assert res["calidad"]["aprobados_primera"] == 1
+    assert res["calidad"]["tasa_aprobacion_primera"] == 50.0
+    assert res["economia"]["inversion_total"] == 6000.0
+    assert res["economia"]["perdidas_calidad"] == 1000.0
+    assert res["inventarios"]["exactitud_inventarios_pct"] == 50.0
+    assert len(res["clasificacion_materiales"]["materiales"]) == 2
+    assert res["sistema_vs_manual"]["total_lotes_evaluados"] == 2
+    assert len(res["sistema_vs_manual"]["comparativa"]) == 5
+
+

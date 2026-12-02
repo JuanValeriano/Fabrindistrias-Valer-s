@@ -309,7 +309,7 @@ export async function renderProveedores(container, showToast, onSelectProveedorF
         if (!allMateriales || allMateriales.length === 0) {
             return '<option value="">Cargando materiales...</option>';
         }
-        return allMateriales.map(m => 
+        return allMateriales.map(m =>
             `<option value="${m.id}">${m.sku} - ${m.categoria} [${m.unidad}]</option>`
         ).join('');
     }
@@ -570,7 +570,7 @@ export async function renderProveedores(container, showToast, onSelectProveedorF
         try {
             const data = await api.getProveedorDetail(id);
             modalName.innerHTML = `${icon('factory', { size: 18, color: '#38bdf8' })} <span>${data.nombre}</span>`;
-            
+
             const contactItems = [];
             if (data.contacto) contactItems.push(`${icon('user', { size: 12 })} ${data.contacto}`);
             if (data.telefono) contactItems.push(`${icon('phone', { size: 12 })} ${data.telefono}`);
@@ -584,7 +584,6 @@ export async function renderProveedores(container, showToast, onSelectProveedorF
             countMats.textContent = data.materiales ? data.materiales.length : 0;
             countLotes.textContent = data.lotes ? data.lotes.length : 0;
 
-            // Renderizar materiales
             if (data.materiales && data.materiales.length > 0) {
                 tableMatsBody.innerHTML = data.materiales.map(m => `
                     <tr>
@@ -599,7 +598,6 @@ export async function renderProveedores(container, showToast, onSelectProveedorF
                 tableMatsBody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Sin materiales suministrados registrados.</td></tr>';
             }
 
-            // Renderizar lotes
             if (data.lotes && data.lotes.length > 0) {
                 tableLotesBody.innerHTML = data.lotes.map(l => `
                     <tr>
@@ -620,7 +618,6 @@ export async function renderProveedores(container, showToast, onSelectProveedorF
         }
     }
 
-    // Filtro de búsqueda
     inputSearch.addEventListener('input', (e) => {
         const query = e.target.value.toLowerCase().trim();
         if (!query) {
@@ -641,7 +638,6 @@ export async function renderProveedores(container, showToast, onSelectProveedorF
 
     btnRefresh.addEventListener('click', loadProveedores);
 
-    // Formulario de creación
     createForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const nombre = document.getElementById('new-prov-nombre').value.trim();

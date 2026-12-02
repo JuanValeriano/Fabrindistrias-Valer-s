@@ -42,7 +42,6 @@ def inicializar_tablas_sistema():
         """))
         conn.commit()
 
-        # Asegurar que usuarios existentes tengan totp_secret
         res = conn.execute(text("SELECT usuario FROM usuarios WHERE totp_secret IS NULL OR totp_secret = ''")).fetchall()
         for r in res:
             conn.execute(text("UPDATE usuarios SET totp_secret = :s WHERE usuario = :u"), {"s": pyotp.random_base32(), "u": r[0]})
@@ -725,3 +724,67 @@ def obtener_comparativa_mensual(id_ejecucion=None):
             "resumen_texto": resumen_texto
         }
     }
+
+
+def generar_backup_sql(tipo="completo"):
+    """
+    Genera un volcado SQL estructurado en memoria (Green Software: 0 I/O en disco)
+    para descarga directa en la estación de trabajo de los administradores de Valer's PM.
+    Tipos: 'completo', 'catalogos', 'transaccional'.
+    Cumple con la norma ISO 22301 e ITIL 4 con costo de almacenamiento externo $0 OPEX.
+    """
+    tablas_catalogos = ["usuarios", "configuracion_sistema", "proveedores", "materiales", "empleados", "ubicaciones", "actividades"]
+    tablas_transaccionales = ["ejecuciones", "lotes", "eventos"]
+    
+    if tipo == "catalogos":
+        tablas_a_procesar = tablas_catalogos
+    elif tipo == "transaccional":
+        tablas_a_procesar = tablas_transaccionales
+    else: # completo
+        tablas_a_procesar = tablas_catalogos + tablas_transaccionales
+        
+    lineas = []
+    lineas.append("-- ====================================================================")
+    lineas.append(f"-- VALER'S PROCESS MINING & ERP - COPIA DE SEGURIDAD ({tipo.upper()})")
+    lineas.append(f"-- Fecha de Generacion: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    lineas.append(f"-- Destino: Almacenamiento Local Administrador (Air-Gapped / Off-Cloud)")
+    lineas.append(f"-- Cumplimiento: ISO 22301 (Continuidad de Negocio) e ITIL 4")
+    lineas.append("-- ====================================================================\n")
+    lineas.append("BEGIN TRANSACTION;\n")
+    
+    with engine.connect() as conn:
+        for tabla in tablas_a_procesar:
+            try:
+                res = conn.execute(text(f"SELECT * FROM {tabla}"))
+                filas = res.fetchall()
+                columnas = list(res.keys())
+                
+                lineas.append(f"-- Tabla: {tabla} ({len(filas)} registros)")
+                if not filas:
+                    lineas.append(f"-- (Sin registros)\n")
+                    continue
+                    
+                cols_str = ", ".join([f'"{c}"' for c in columnas])
+                for fila in filas:
+                    vals = []
+                    for v in fila:
+                        if v is None:
+                            vals.append("NULL")
+                        elif isinstance(v, (int, float)):
+                            vals.append(str(v))
+                        elif isinstance(v, datetime):
+                            vals.append(f"'{v.strftime('%Y-%m-%d %H:%M:%S')}'")
+                        elif isinstance(v, bool):
+                            vals.append("TRUE" if v else "FALSE")
+                        else:
+                            val_escaped = str(v).replace("'", "''")
+                            vals.append(f"'{val_escaped}'")
+                    vals_str = ", ".join(vals)
+                    lineas.append(f"INSERT INTO {tabla} ({cols_str}) VALUES ({vals_str}) ON CONFLICT DO NOTHING;")
+                lineas.append("")
+            except Exception as e:
+                lineas.append(f"-- Error al procesar tabla {tabla}: {e}\n")
+                
+    lineas.append("COMMIT;\n")
+    return "\n".join(lineas).encode('utf-8')
+
